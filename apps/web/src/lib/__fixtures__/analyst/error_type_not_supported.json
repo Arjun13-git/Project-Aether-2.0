@@ -1,0 +1,11 @@
+{
+ "status": 422,
+ "body": {
+  "error": {
+   "code": "analysis_type_not_supported",
+   "message": "snapshot runs are not assessed in Phase 3.0",
+   "details": {},
+   "request_id": "436d6926755e4bccbe95f94816f0a702"
+  }
+ }
+}

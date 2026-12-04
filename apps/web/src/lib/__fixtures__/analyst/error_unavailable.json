@@ -1,0 +1,11 @@
+{
+ "status": 503,
+ "body": {
+  "error": {
+   "code": "analyst_unavailable",
+   "message": "the analyst is not configured",
+   "details": {},
+   "request_id": "8a8af514f3484acd82cf2f7e3cc1c3e3"
+  }
+ }
+}

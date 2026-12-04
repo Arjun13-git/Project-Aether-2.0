@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import AnalystPanel from "./AnalystPanel";
+import { ClaimList } from "./AnalystAssessment";
 import EvidencePanel from "./EvidencePanel";
 import type { AnalysisDetail, ChangeFeature, ChangeFeatureCollection, Job, Layer } from "@/lib/api";
 import {
@@ -18,6 +20,7 @@ import {
   sourceGroups,
 } from "@/lib/change";
 import { formatValue, label } from "@/lib/format";
+import { type Assessment, claimsForEvent, EVENT_CLAIMS_TITLE } from "@/lib/analyst";
 
 type Props = {
   detail: AnalysisDetail;
@@ -39,6 +42,7 @@ const TONE = { ok: "bg-green-50 text-green-900", warn: "bg-amber-50 text-amber-9
 export default function ChangePanel(p: Props) {
   const { detail } = p;
   const [deltaIndex, setDeltaIndex] = useState("ndvi");
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
   const state = runState(detail, p.job);
   const blocking = blockingLimitations(detail);
   const evidence = (kind: string, pred: (e: AnalysisDetail["evidence"][number]) => boolean = () => true) =>
@@ -135,7 +139,7 @@ export default function ChangePanel(p: Props) {
           </ul>
         </section>
       )}
-      {selectedEvents.map((f) => <EventInspector key={String(f.id)} feature={f} />)}
+      {selectedEvents.map((f) => <EventInspector key={String(f.id)} feature={f} assessment={assessment} />)}
 
       {summary && <EvidencePanel key={summary.evidence_id} evidenceId={summary.evidence_id} title="Change summary (fractions of the compared area)" />}
       {coreg && <EvidencePanel key={coreg.evidence_id} evidenceId={coreg.evidence_id} title="Co-registration check (the residual gates; raw PCC error and NIR σ are diagnostics only)" />}
@@ -176,11 +180,13 @@ export default function ChangePanel(p: Props) {
         ))}
         <p className="text-neutral-500">Versions: {Object.values(detail.algorithm_versions).join(", ")}</p>
       </section>
+
+      <AnalystPanel key={detail.id} runId={detail.id} onAssessment={setAssessment} />
     </>
   );
 }
 
-function EventInspector({ feature }: { feature: ChangeFeature }) {
+function EventInspector({ feature, assessment }: { feature: ChangeFeature; assessment: Assessment | null }) {
   const e = eventSummary(feature);
   const p = feature.properties;
   return (
@@ -225,6 +231,20 @@ function EventInspector({ feature }: { feature: ChangeFeature }) {
         Geometry shown: EPSG:4326 copy. Authoritative geometry: change_events.gpkg artifact <span className="font-mono">{e.geometryArtifactId}</span>, feature {e.label}.
       </p>
       <EvidencePanel key={e.evidenceId} evidenceId={e.evidenceId} title={`Evidence for event #${e.label}`} />
+      <EventAiClaims assessment={assessment} eventEvidenceId={e.evidenceId} />
+    </section>
+  );
+}
+
+/** Validated AI claims for this event, below the unchanged deterministic block (C8A §13); server text only. */
+function EventAiClaims({ assessment, eventEvidenceId }: { assessment: Assessment | null; eventEvidenceId: string }) {
+  const claims = claimsForEvent(assessment, eventEvidenceId);
+  if (claims.length === 0) return null;
+  return (
+    <section aria-label={EVENT_CLAIMS_TITLE} className="rounded border-2 border-dashed border-violet-300 bg-violet-50/40 p-1">
+      <h4 className="font-semibold">{EVENT_CLAIMS_TITLE}</h4>
+      <p className="text-[11px] text-neutral-700">{assessment?.rendered.banner}</p>
+      <ClaimList claims={claims} />
     </section>
   );
 }

@@ -1,0 +1,33 @@
+{
+ "status": 200,
+ "body": {
+  "analysis_run_id": "556b2c5a-0acc-457b-b82e-bf55d687d190",
+  "eligible": true,
+  "reason": null,
+  "packet_sha256": "130cc17b2ba83637376bc6e9514b439774c326f74dc4e119fd352a8f0ea53385",
+  "packet_summary": {
+   "evidence_counts": {
+    "aoi_measurement": 1,
+    "change_summary": 1,
+    "coregistration_check": 1,
+    "coverage_statistic": 1,
+    "index_statistic": 11
+   },
+   "events_total": 0,
+   "events_returned": 0,
+   "events_truncated": false,
+   "blocking_limitations": []
+  },
+  "provider": {
+   "provider": "gemini",
+   "adapter_version": "provider.gemini.v1",
+   "model_id": "gemini-3.8-flash",
+   "provider_tier": "free"
+  },
+  "disclosure": {
+   "version": "analyst.disclosure.v1",
+   "text": "When you request an AI interpretation, Aether sends this run's evidence packet \u2014 its deterministic measurements, facts and limitations, without geometry, names or imagery \u2014 to Google's Gemini API on its free tier. Under Google's terms for that tier, Google may use the content sent and the responses to provide, improve and develop its products and machine-learning technologies, and human reviewers may read them; Google asks that no sensitive, confidential or personal information be sent. Use it only for evidence you are content to share on those terms, such as public demonstration areas. The analyst only interprets Aether's evidence: it performs no measurements, and every number shown is inserted by Aether from cited evidence. Its output is accepted only if it passes Aether's validator and is rendered by Aether's fixed templates. Use is subject to the Gemini API terms. Do not treat the AI interpretation as a new measurement."
+  },
+  "cached_session": null
+ }
+}

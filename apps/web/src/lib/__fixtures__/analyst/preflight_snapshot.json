@@ -1,0 +1,21 @@
+{
+ "status": 200,
+ "body": {
+  "analysis_run_id": "b4271aaa-b418-4759-a390-df349f5afab8",
+  "eligible": false,
+  "reason": "analysis_type_not_supported",
+  "packet_sha256": null,
+  "packet_summary": null,
+  "provider": {
+   "provider": "fake",
+   "adapter_version": "provider.fake.v1",
+   "model_id": "fake-analyst-1",
+   "provider_tier": "not_applicable"
+  },
+  "disclosure": {
+   "version": "analyst.disclosure.v1",
+   "text": "When you request an AI interpretation, Aether sends this run's evidence packet \u2014 its deterministic measurements, facts and limitations, without geometry, names or imagery \u2014 to the configured AI analyst provider. In this configuration the provider is Aether's offline test provider, so no data leaves Aether. The analyst only interprets Aether's evidence: it performs no measurements, and every number shown is inserted by Aether from cited evidence. Its output is accepted only if it passes Aether's validator and is rendered by Aether's fixed templates. Use of the analyst is subject to the applicable provider terms. Do not treat the AI interpretation as a new measurement."
+  },
+  "cached_session": null
+ }
+}

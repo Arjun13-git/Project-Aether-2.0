@@ -1,0 +1,11 @@
+{
+ "status": 422,
+ "body": {
+  "error": {
+   "code": "consent_required",
+   "message": "an analyst request needs the consent object",
+   "details": {},
+   "request_id": "64de6a646f5a4c7aaf618ce33367d16a"
+  }
+ }
+}

@@ -1,5 +1,6 @@
 // Typed client for the Aether API. Types are generated from FastAPI's OpenAPI (pnpm gen:api).
 import type { components } from "./api-types";
+import { consentBody, parseAssessment, parsePreflight, parseSession, parseSessionList, parseSubmitted } from "./analyst.ts";
 import { changeRequestBody, parseChangeFeatureCollection, parseChangePreflight, snapshotRequestBody } from "./change.ts";
 
 type S = components["schemas"];
@@ -87,13 +88,15 @@ export type Provenance = {
 };
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-    public details: Record<string, unknown> = {},
-  ) {
+  status: number;
+  code: string;
+  details: Record<string, unknown>;
+  // Plain fields (no parameter properties) so Node's type stripping can run the presentation-logic tests.
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
   }
 }
 
@@ -111,6 +114,51 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   return json as T;
 }
+
+export const ANALYST_TIMEOUT_MS = 15000;
+
+/**
+ * Analyst routes (C8A §12): like `call`, plus a request timeout and transport failures mapped to ApiError status 0
+ * (`timeout` / `network_error`), so the UI never shows a raw exception. Bodies are parsed by the strict parsers.
+ */
+export async function analystCall(method: string, path: string, body?: unknown, timeoutMs = ANALYST_TIMEOUT_MS): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    const name = (e as { name?: unknown })?.name;
+    if (name === "TimeoutError" || name === "AbortError") throw new ApiError(0, "timeout", "request timed out");
+    throw new ApiError(0, "network_error", "the API could not be reached");
+  }
+  const json = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    const e = (json as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error ?? {};
+    throw new ApiError(
+      res.status,
+      typeof e.code === "string" ? e.code : "http_error",
+      typeof e.message === "string" ? e.message : res.statusText,
+      typeof e.details === "object" && e.details !== null ? (e.details as Record<string, unknown>) : {},
+    );
+  }
+  return json;
+}
+
+export const analystApi = {
+  preflight: (runId: string) => analystCall("GET", `/analyses/${runId}/analyst/preflight`).then(parsePreflight),
+  /** Exactly `{consent: {disclosure_version, acknowledged: true}}`; 202 new session, 200 existing (cached). */
+  submit: (runId: string, disclosureVersion: string) =>
+    analystCall("POST", `/analyses/${runId}/analyst`, consentBody(disclosureVersion)).then(parseSubmitted),
+  sessions: (runId: string) => analystCall("GET", `/analyses/${runId}/analyst`).then(parseSessionList),
+  session: (sid: string) => analystCall("GET", `/analyst/sessions/${sid}`).then(parseSession),
+  assessment: (sid: string) => analystCall("GET", `/analyst/sessions/${sid}/assessment`).then(parseAssessment),
+  packetUrl: (sid: string) => `/api/v1/analyst/sessions/${sid}/packet`,
+  auditUrl: (sid: string) => `/api/v1/analyst/sessions/${sid}/audit`,
+};
 
 export const api = {
   projects: () => call<Project[]>("GET", "/projects"),

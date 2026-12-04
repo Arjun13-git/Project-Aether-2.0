@@ -1,0 +1,56 @@
+{
+ "status": 200,
+ "body": {
+  "analyst_session_id": "91956cae-2957-4796-9c44-4723c31450af",
+  "analysis_run_id": "078d2e80-e1ad-45bc-82be-e74399c2bbfa",
+  "job_id": "a2ee2079-dad5-4504-8f05-93cb8c9f2491",
+  "status": "failed",
+  "error": {
+   "code": "provider_error",
+   "message": "provider_error"
+  },
+  "generation": 1,
+  "versions": {
+   "packet": "analyst.packet.v2",
+   "policy": "analyst.policy.v1",
+   "prompt": "analyst.prompt.v1",
+   "contract": "analyst.v2",
+   "validator": "analyst.validator.v2",
+   "vocabulary": "analyst.vocab.v1",
+   "prompt_sha256": "72353b0f236eef75ca9cf4da5f939a7581e44713394b5f6fdc1ff7e31fd224ad"
+  },
+  "provider": {
+   "provider": "fake",
+   "provider_tier": "not_applicable",
+   "adapter_version": "provider.fake.v1",
+   "model_id": "fake-analyst-1",
+   "model_config": {
+    "api_surface": "fake",
+    "thinking_level": "low",
+    "max_output_tokens": 8192
+   },
+   "model_version": null
+  },
+  "consent": {
+   "provider_tier": "not_applicable",
+   "acknowledged_at": "2026-11-30T18:20:44.387524+00:00",
+   "disclosure_version": "analyst.disclosure.v1"
+  },
+  "packet_sha256": "3d62b0626360fde373dad01cf36de50eff93a018ca108393b2724e6e0b964190",
+  "response_schema_sha256": "e9801fd57cc659cddcf3f20f4589b9ae5932131be946a7f65e1edff019f6611f",
+  "answer_sha256": null,
+  "attempts": [
+   {
+    "attempt": 1,
+    "finish_state": null,
+    "passed": null,
+    "failure_class": null,
+    "codes": [],
+    "transport_retries": 0
+   }
+  ],
+  "created_at": "2026-11-30T18:20:44.390828+00:00",
+  "started_at": "2026-11-30T18:20:44.404132+00:00",
+  "finished_at": "2026-11-30T18:20:44.411358+00:00"
+ }
+}

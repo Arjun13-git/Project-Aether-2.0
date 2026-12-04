@@ -1,0 +1,127 @@
+{
+ "status": 200,
+ "body": {
+  "origin": "ai_interpretation",
+  "analyst_session_id": "8da0fddb-27f8-47b0-bb52-7dbf86eb6e31",
+  "packet_sha256": "b69b1b0b20bb63615ee18bb2203746372ae375faec28a423525f1899406d0554",
+  "versions": {
+   "packet": "analyst.packet.v2",
+   "policy": "analyst.policy.v1",
+   "prompt": "analyst.prompt.v1",
+   "contract": "analyst.v2",
+   "validator": "analyst.validator.v2",
+   "vocabulary": "analyst.vocab.v1",
+   "prompt_sha256": "72353b0f236eef75ca9cf4da5f939a7581e44713394b5f6fdc1ff7e31fd224ad"
+  },
+  "model": {
+   "provider": "fake",
+   "model_id": "fake-analyst-1",
+   "model_version": "fake-analyst-1@fixed"
+  },
+  "generated_at": "2026-11-30T18:20:44.097377+00:00",
+  "assessment": {
+   "renderer_version": "analyst.render.v2",
+   "precision_version": "analyst.precision.v1",
+   "sha256": "ccc6c3577916422871c62cc09062bfe4ab899f394c68c1975d5792c16c471d4f",
+   "canonical_json": "{\"banner\":\"AI interpretation of Aether's deterministic evidence. The AI analyst performed no measurements; every number is inserted by Aether from cited evidence, and this interpretation is not a new measurement.\",\"blocking_limitations\":[],\"disclaimers\":[\"Confidence bands are rule-based data-quality indicators, not calibrated probabilities.\",\"Change thresholds are untuned engineering defaults, not calibrated values.\"],\"events\":[{\"claims\":[{\"claim_type\":\"event_summary\",\"event_evidence_id\":\"ev_ff75c36cc1c540eeb5bcf5be8e4092ea\",\"evidence_ids\":[\"ev_ff75c36cc1c540eeb5bcf5be8e4092ea\"],\"kind\":\"measurement\",\"measurement_ids\":[\"ms_31e21c86b12f4b1385f194b137fe6752\"],\"ordinal\":4,\"rendered_text\":\"Event #1: significant NDVI decrease, 16.20 ha, higher confidence band (rule-based data-quality indicator, not a probability).\",\"section\":\"event\",\"template\":\"event_summary@analyst.render.v2\"},{\"claim_type\":\"event_correlate\",\"event_evidence_id\":\"ev_ff75c36cc1c540eeb5bcf5be8e4092ea\",\"evidence_ids\":[\"ev_ff75c36cc1c540eeb5bcf5be8e4092ea\"],\"kind\":\"interpretation\",\"measurement_ids\":[],\"ordinal\":5,\"rendered_text\":\"Event #1 is a significant NDVI decrease, consistent with vegetation loss.\",\"section\":\"event\",\"template\":\"event_correlate@analyst.render.v2\"}],\"event_evidence_id\":\"ev_ff75c36cc1c540eeb5bcf5be8e4092ea\",\"event_label\":1},{\"claims\":[{\"claim_type\":\"event_summary\",\"event_evidence_id\":\"ev_48ebd61a41f246aeaece12aabc81701c\",\"evidence_ids\":[\"ev_48ebd61a41f246aeaece12aabc81701c\"],\"kind\":\"measurement\",\"measurement_ids\":[\"ms_2ba301ff21c5416fb51d75359740b307\"],\"ordinal\":6,\"rendered_text\":\"Event #3: significant NDVI increase, 1.01 ha, higher confidence band (rule-based data-quality indicator, not a probability).\",\"section\":\"event\",\"template\":\"event_summary@analyst.render.v2\"},{\"claim_type\":\"event_correlate\",\"event_evidence_id\":\"ev_48ebd61a41f246aeaece12aabc81701c\",\"evidence_ids\":[\"ev_48ebd61a41f246aeaece12aabc81701c\"],\"kind\":\"interpretation\",\"measurement_ids\":[],\"ordinal\":7,\"rendered_text\":\"Event #3 is a significant NDVI increase, consistent with vegetation gain.\",\"section\":\"event\",\"template\":\"event_correlate@analyst.render.v2\"}],\"event_evidence_id\":\"ev_48ebd61a41f246aeaece12aabc81701c\",\"event_label\":3}],\"findings\":[{\"claim_type\":\"periods_compared\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_388a4820518149c38413bf3fd5d64d78\"],\"kind\":\"metadata\",\"measurement_ids\":[],\"ordinal\":1,\"rendered_text\":\"Period A (2023-06-01 to 2023-07-15) was compared with Period B (2024-06-01 to 2024-07-15); \\u0394 = B \\u2212 A.\",\"section\":\"finding\",\"template\":\"periods_compared@analyst.render.v2\"},{\"claim_type\":\"coregistration_result\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_afcf816721294506a8afbffc9df8b498\"],\"kind\":\"metadata\",\"measurement_ids\":[\"ms_485e59ec856643038a8daa5500a0bfe4\"],\"ordinal\":2,\"rendered_text\":\"The co-registration check passed (residual shift 0.00 px, within the frozen, untuned gate).\",\"section\":\"finding\",\"template\":\"coregistration_result@analyst.render.v2\"}],\"limitations\":[{\"blocking\":false,\"code\":\"index_resolution_20m\",\"text\":\"This index is computed on the 20 m grid; boundaries are coarser than 10 m layers.\"},{\"blocking\":false,\"code\":\"ndbi_not_builtup_detector\",\"text\":\"NDBI is a weak proxy for built-up or bare surfaces, not a built-up detector.\"},{\"blocking\":false,\"code\":\"scl_bright_surface_confusion\",\"text\":\"The Sentinel-2 scene classification can flag bright built surfaces as cloud.\"},{\"blocking\":false,\"code\":\"scl_thin_cloud_omission\",\"text\":\"Thin cloud or haze can pass the scene classification as clear.\"},{\"blocking\":false,\"code\":\"thresholds_untuned\",\"text\":\"Change thresholds are untuned engineering defaults, not calibrated values.\"}],\"packet_sha256\":\"b69b1b0b20bb63615ee18bb2203746372ae375faec28a423525f1899406d0554\",\"precision_version\":\"analyst.precision.v1\",\"renderer_version\":\"analyst.render.v2\",\"run_status\":\"Run status: completed.\",\"summary\":[{\"claim_type\":\"run_outcome\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_388a4820518149c38413bf3fd5d64d78\"],\"kind\":\"metadata\",\"measurement_ids\":[],\"ordinal\":0,\"rendered_text\":\"The change analysis completed.\",\"section\":\"summary\",\"template\":\"run_outcome@analyst.render.v2\"},{\"claim_type\":\"change_event_count\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_7c2f3fbfb9b44d239b7858305dec322a\"],\"kind\":\"measurement\",\"measurement_ids\":[\"ms_b27f459b756746fd81a026f6571dc781\"],\"ordinal\":3,\"rendered_text\":\"3 change events were retained above the frozen, untuned thresholds.\",\"section\":\"summary\",\"template\":\"change_event_count@analyst.render.v2\"}],\"truncation_notice\":null,\"unanswered\":[{\"reason_code\":\"requires_human_judgement\",\"text\":\"Not answered \\u2014 the cause of the change: requires human judgement.\",\"topic\":\"cause_of_change\"},{\"reason_code\":\"out_of_scope\",\"text\":\"Not answered \\u2014 the identity of objects or features: outside the scope of Aether's evidence.\",\"topic\":\"object_or_feature_identity\"}]}"
+  },
+  "claims": [
+   {
+    "claim_id": "cl_4cae237ac08a49c2a64042c8f1194f88",
+    "ordinal": 0,
+    "kind": "metadata",
+    "claim_type": "run_outcome",
+    "rendered_text": "The change analysis completed.",
+    "evidence_ids": [
+     "ev_388a4820518149c38413bf3fd5d64d78"
+    ],
+    "measurement_ids": []
+   },
+   {
+    "claim_id": "cl_72fba344741a4817ab93ba1f4880a6d0",
+    "ordinal": 1,
+    "kind": "metadata",
+    "claim_type": "periods_compared",
+    "rendered_text": "Period A (2023-06-01 to 2023-07-15) was compared with Period B (2024-06-01 to 2024-07-15); \u0394 = B \u2212 A.",
+    "evidence_ids": [
+     "ev_388a4820518149c38413bf3fd5d64d78"
+    ],
+    "measurement_ids": []
+   },
+   {
+    "claim_id": "cl_6e163638b35643458e606fb50517e464",
+    "ordinal": 2,
+    "kind": "metadata",
+    "claim_type": "coregistration_result",
+    "rendered_text": "The co-registration check passed (residual shift 0.00 px, within the frozen, untuned gate).",
+    "evidence_ids": [
+     "ev_afcf816721294506a8afbffc9df8b498"
+    ],
+    "measurement_ids": [
+     "ms_485e59ec856643038a8daa5500a0bfe4"
+    ]
+   },
+   {
+    "claim_id": "cl_b0c503a90f4c4e968842296a0282ad61",
+    "ordinal": 3,
+    "kind": "measurement",
+    "claim_type": "change_event_count",
+    "rendered_text": "3 change events were retained above the frozen, untuned thresholds.",
+    "evidence_ids": [
+     "ev_7c2f3fbfb9b44d239b7858305dec322a"
+    ],
+    "measurement_ids": [
+     "ms_b27f459b756746fd81a026f6571dc781"
+    ]
+   },
+   {
+    "claim_id": "cl_2c23fe23b449439d9bdf378f98c5bc15",
+    "ordinal": 4,
+    "kind": "measurement",
+    "claim_type": "event_summary",
+    "rendered_text": "Event #1: significant NDVI decrease, 16.20 ha, higher confidence band (rule-based data-quality indicator, not a probability).",
+    "evidence_ids": [
+     "ev_ff75c36cc1c540eeb5bcf5be8e4092ea"
+    ],
+    "measurement_ids": [
+     "ms_31e21c86b12f4b1385f194b137fe6752"
+    ]
+   },
+   {
+    "claim_id": "cl_e6d291cf02c04d72b6a375ce138d0ec3",
+    "ordinal": 5,
+    "kind": "interpretation",
+    "claim_type": "event_correlate",
+    "rendered_text": "Event #1 is a significant NDVI decrease, consistent with vegetation loss.",
+    "evidence_ids": [
+     "ev_ff75c36cc1c540eeb5bcf5be8e4092ea"
+    ],
+    "measurement_ids": []
+   },
+   {
+    "claim_id": "cl_de78b8594b52411f9e96209fb0096c97",
+    "ordinal": 6,
+    "kind": "measurement",
+    "claim_type": "event_summary",
+    "rendered_text": "Event #3: significant NDVI increase, 1.01 ha, higher confidence band (rule-based data-quality indicator, not a probability).",
+    "evidence_ids": [
+     "ev_48ebd61a41f246aeaece12aabc81701c"
+    ],
+    "measurement_ids": [
+     "ms_2ba301ff21c5416fb51d75359740b307"
+    ]
+   },
+   {
+    "claim_id": "cl_ce2fc374fa6546858f1772207069830f",
+    "ordinal": 7,
+    "kind": "interpretation",
+    "claim_type": "event_correlate",
+    "rendered_text": "Event #3 is a significant NDVI increase, consistent with vegetation gain.",
+    "evidence_ids": [
+     "ev_48ebd61a41f246aeaece12aabc81701c"
+    ],
+    "measurement_ids": []
+   }
+  ]
+ }
+}

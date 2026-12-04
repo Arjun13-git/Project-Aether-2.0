@@ -1,0 +1,26 @@
+{
+ "status": 200,
+ "body": {
+  "analysis_run_id": "4651feb8-142c-4a7f-a3da-ee4ccdf1bb5c",
+  "eligible": false,
+  "reason": "analyst_unavailable",
+  "packet_sha256": "b69b1b0b20bb63615ee18bb2203746372ae375faec28a423525f1899406d0554",
+  "packet_summary": {
+   "evidence_counts": {
+    "aoi_measurement": 1,
+    "change_event": 3,
+    "change_summary": 1,
+    "coregistration_check": 1,
+    "coverage_statistic": 1,
+    "index_statistic": 11
+   },
+   "events_total": 3,
+   "events_returned": 3,
+   "events_truncated": false,
+   "blocking_limitations": []
+  },
+  "provider": null,
+  "disclosure": null,
+  "cached_session": null
+ }
+}

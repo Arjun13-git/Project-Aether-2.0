@@ -1,0 +1,11 @@
+{
+ "status": 404,
+ "body": {
+  "error": {
+   "code": "not_found",
+   "message": "analyst session 00000000-0000-4000-8000-000000000000 not found",
+   "details": {},
+   "request_id": "6b70c7adf33b4fef942a4cc413f12c01"
+  }
+ }
+}

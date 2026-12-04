@@ -170,7 +170,7 @@ export default function Workspace() {
 
   return (
     <div className="flex h-screen flex-col text-neutral-900">
-      <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-2">
+      <header className="flex flex-wrap items-center justify-between gap-1 border-b border-neutral-200 px-4 py-2">
         <div>
           <span className="font-semibold tracking-tight">Aether</span>
           <span className="ml-2 text-sm text-neutral-500">Evidence-first Earth-observation analysis</span>
@@ -185,9 +185,9 @@ export default function Workspace() {
           {error}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* Left: workflow */}
-        <aside className="w-80 shrink-0 space-y-4 overflow-y-auto border-r border-neutral-200 p-3 text-sm">
+        <aside className="w-full shrink-0 space-y-4 border-b border-neutral-200 p-3 text-sm lg:w-80 lg:overflow-y-auto lg:border-r lg:border-b-0">
           <section className="space-y-2">
             <h2 className="font-semibold">1 · Area of interest</h2>
             <select className="w-full rounded border px-2 py-1" value={aoi?.id ?? ""} aria-label="Select AOI"
@@ -374,7 +374,7 @@ export default function Workspace() {
         </aside>
 
         {/* Centre: map */}
-        <main className="relative min-w-0 flex-1">
+        <main className="relative min-h-[60vh] min-w-0 flex-1 lg:min-h-0">
           <MapView aoiGeometry={(pending ?? aoi?.geometry ?? null) as GeoJSON.Geometry | null} rasterLayer={layer}
             opacity={opacity} drawMode={drawMode} onDrawn={(g) => { setPending(g); setDrawMode("none"); }} attributionYears={years}
             events={showEvents ? events : null} eventColours={colours} selectedEvent={selectedEvents[0] ?? null} onSelectEvents={setSelectedEvents} />
@@ -409,7 +409,7 @@ export default function Workspace() {
         </main>
 
         {/* Right: results and evidence */}
-        <aside className="w-96 shrink-0 space-y-3 overflow-y-auto border-l border-neutral-200 p-3 text-sm">
+        <aside className="w-full shrink-0 space-y-3 border-t border-neutral-200 p-3 text-sm lg:w-96 lg:overflow-y-auto lg:border-t-0 lg:border-l">
           {!detail && <p className="text-neutral-500">Run or select an analysis to see evidence.</p>}
           {detail?.type === "change" && (
             <ChangePanel detail={detail} job={job?.analysis_run_id === detail.id ? job : (detail.job ?? null)} layers={layers} layer={layer}

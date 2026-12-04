@@ -1,0 +1,37 @@
+{
+ "status": 200,
+ "body": {
+  "analysis_run_id": "4651feb8-142c-4a7f-a3da-ee4ccdf1bb5c",
+  "eligible": true,
+  "reason": null,
+  "packet_sha256": "b69b1b0b20bb63615ee18bb2203746372ae375faec28a423525f1899406d0554",
+  "packet_summary": {
+   "evidence_counts": {
+    "aoi_measurement": 1,
+    "change_event": 3,
+    "change_summary": 1,
+    "coregistration_check": 1,
+    "coverage_statistic": 1,
+    "index_statistic": 11
+   },
+   "events_total": 3,
+   "events_returned": 3,
+   "events_truncated": false,
+   "blocking_limitations": []
+  },
+  "provider": {
+   "provider": "fake",
+   "adapter_version": "provider.fake.v1",
+   "model_id": "fake-analyst-1",
+   "provider_tier": "not_applicable"
+  },
+  "disclosure": {
+   "version": "analyst.disclosure.v1",
+   "text": "When you request an AI interpretation, Aether sends this run's evidence packet \u2014 its deterministic measurements, facts and limitations, without geometry, names or imagery \u2014 to the configured AI analyst provider. In this configuration the provider is Aether's offline test provider, so no data leaves Aether. The analyst only interprets Aether's evidence: it performs no measurements, and every number shown is inserted by Aether from cited evidence. Its output is accepted only if it passes Aether's validator and is rendered by Aether's fixed templates. Use of the analyst is subject to the applicable provider terms. Do not treat the AI interpretation as a new measurement."
+  },
+  "cached_session": {
+   "analyst_session_id": "8da0fddb-27f8-47b0-bb52-7dbf86eb6e31",
+   "status": "queued"
+  }
+ }
+}

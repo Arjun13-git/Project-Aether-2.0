@@ -1,0 +1,77 @@
+{
+ "status": 200,
+ "body": {
+  "origin": "ai_interpretation",
+  "analyst_session_id": "c2cc522d-3ba5-4203-8e23-d9ec1fa6aa08",
+  "packet_sha256": "2df618f14d7ff01f4d5bf639025c9947c846b19baedfdd7b16ae04281a605334",
+  "versions": {
+   "packet": "analyst.packet.v2",
+   "policy": "analyst.policy.v1",
+   "prompt": "analyst.prompt.v1",
+   "contract": "analyst.v2",
+   "validator": "analyst.validator.v2",
+   "vocabulary": "analyst.vocab.v1",
+   "prompt_sha256": "72353b0f236eef75ca9cf4da5f939a7581e44713394b5f6fdc1ff7e31fd224ad"
+  },
+  "model": {
+   "provider": "fake",
+   "model_id": "fake-analyst-1",
+   "model_version": "fake-analyst-1@fixed"
+  },
+  "generated_at": "2026-11-30T18:20:44.285229+00:00",
+  "assessment": {
+   "renderer_version": "analyst.render.v2",
+   "precision_version": "analyst.precision.v1",
+   "sha256": "b851d391f5f9061870111c66750f3758305ffa7c7558e3574f9b1f404921bd67",
+   "canonical_json": "{\"banner\":\"AI interpretation of Aether's deterministic evidence. The AI analyst performed no measurements; every number is inserted by Aether from cited evidence, and this interpretation is not a new measurement.\",\"blocking_limitations\":[],\"disclaimers\":[\"Confidence bands are rule-based data-quality indicators, not calibrated probabilities.\",\"Change thresholds are untuned engineering defaults, not calibrated values.\"],\"events\":[],\"findings\":[{\"claim_type\":\"periods_compared\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_af6ca188c2f04119b5d37fd73a84e257\"],\"kind\":\"metadata\",\"measurement_ids\":[],\"ordinal\":1,\"rendered_text\":\"Period A (2023-06-01 to 2023-07-15) was compared with Period B (2024-06-01 to 2024-07-15); \\u0394 = B \\u2212 A.\",\"section\":\"finding\",\"template\":\"periods_compared@analyst.render.v2\"},{\"claim_type\":\"coregistration_result\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_7655e0cfe5be4d94a3be63bb7c59121b\"],\"kind\":\"metadata\",\"measurement_ids\":[\"ms_d3c10041d46d43548d840a7109420e9b\"],\"ordinal\":2,\"rendered_text\":\"The co-registration check failed (residual shift 2.00 px exceeded the frozen, untuned gate).\",\"section\":\"finding\",\"template\":\"coregistration_result@analyst.render.v2\"}],\"limitations\":[{\"blocking\":false,\"code\":\"index_resolution_20m\",\"text\":\"This index is computed on the 20 m grid; boundaries are coarser than 10 m layers.\"},{\"blocking\":false,\"code\":\"ndbi_not_builtup_detector\",\"text\":\"NDBI is a weak proxy for built-up or bare surfaces, not a built-up detector.\"},{\"blocking\":false,\"code\":\"scl_bright_surface_confusion\",\"text\":\"The Sentinel-2 scene classification can flag bright built surfaces as cloud.\"},{\"blocking\":false,\"code\":\"scl_thin_cloud_omission\",\"text\":\"Thin cloud or haze can pass the scene classification as clear.\"}],\"packet_sha256\":\"2df618f14d7ff01f4d5bf639025c9947c846b19baedfdd7b16ae04281a605334\",\"precision_version\":\"analyst.precision.v1\",\"renderer_version\":\"analyst.render.v2\",\"run_status\":\"Run status: no change comparison (the co-registration check failed).\",\"summary\":[{\"claim_type\":\"run_outcome\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_af6ca188c2f04119b5d37fd73a84e257\"],\"kind\":\"metadata\",\"measurement_ids\":[],\"ordinal\":0,\"rendered_text\":\"The change analysis stopped: the co-registration check failed.\",\"section\":\"summary\",\"template\":\"run_outcome@analyst.render.v2\"},{\"claim_type\":\"run_not_compared\",\"event_evidence_id\":null,\"evidence_ids\":[\"ev_af6ca188c2f04119b5d37fd73a84e257\"],\"kind\":\"metadata\",\"measurement_ids\":[],\"ordinal\":3,\"rendered_text\":\"No change comparison was produced because the co-registration check failed. No change events or change areas exist for this run.\",\"section\":\"summary\",\"template\":\"run_not_compared@analyst.render.v2\"}],\"truncation_notice\":null,\"unanswered\":[{\"reason_code\":\"requires_human_judgement\",\"text\":\"Not answered \\u2014 the cause of the change: requires human judgement.\",\"topic\":\"cause_of_change\"}]}"
+  },
+  "claims": [
+   {
+    "claim_id": "cl_fac8938603c34fec82c2f43c1d05b587",
+    "ordinal": 0,
+    "kind": "metadata",
+    "claim_type": "run_outcome",
+    "rendered_text": "The change analysis stopped: the co-registration check failed.",
+    "evidence_ids": [
+     "ev_af6ca188c2f04119b5d37fd73a84e257"
+    ],
+    "measurement_ids": []
+   },
+   {
+    "claim_id": "cl_98e1fe2416244b7f9b5cf49b59ee0971",
+    "ordinal": 1,
+    "kind": "metadata",
+    "claim_type": "periods_compared",
+    "rendered_text": "Period A (2023-06-01 to 2023-07-15) was compared with Period B (2024-06-01 to 2024-07-15); \u0394 = B \u2212 A.",
+    "evidence_ids": [
+     "ev_af6ca188c2f04119b5d37fd73a84e257"
+    ],
+    "measurement_ids": []
+   },
+   {
+    "claim_id": "cl_afd660cd18924a3597985be85f0adfc3",
+    "ordinal": 2,
+    "kind": "metadata",
+    "claim_type": "coregistration_result",
+    "rendered_text": "The co-registration check failed (residual shift 2.00 px exceeded the frozen, untuned gate).",
+    "evidence_ids": [
+     "ev_7655e0cfe5be4d94a3be63bb7c59121b"
+    ],
+    "measurement_ids": [
+     "ms_d3c10041d46d43548d840a7109420e9b"
+    ]
+   },
+   {
+    "claim_id": "cl_d4f0fba5c21e4371b99c36ad1ca50fac",
+    "ordinal": 3,
+    "kind": "metadata",
+    "claim_type": "run_not_compared",
+    "rendered_text": "No change comparison was produced because the co-registration check failed. No change events or change areas exist for this run.",
+    "evidence_ids": [
+     "ev_af6ca188c2f04119b5d37fd73a84e257"
+    ],
+    "measurement_ids": []
+   }
+  ]
+ }
+}

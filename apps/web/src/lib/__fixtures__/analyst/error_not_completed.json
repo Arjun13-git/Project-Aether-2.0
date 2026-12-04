@@ -1,0 +1,14 @@
+{
+ "status": 409,
+ "body": {
+  "error": {
+   "code": "analyst_not_completed",
+   "message": "the analyst session is queued",
+   "details": {
+    "status": "queued",
+    "error_code": null
+   },
+   "request_id": "e3425cc058e143bdbc0c5ff42644defb"
+  }
+ }
+}
