@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Connection
 
 from aether import science
+from aether.api import analyst as analyst_api
 from aether.api import schemas as S
 from aether.api import tiles
 from aether.db import repo
@@ -58,14 +59,19 @@ ERR: dict[int | str, dict[str, Any]] = {422: {"model": S.ErrorResponse}, 404: {"
 
 
 @r.get("/health", tags=["meta"])
-def health() -> dict[str, Any]:
+def health(request: Request) -> dict[str, Any]:
+    # C8A §12.1 (B8): "analyst" is a capability only when a provider is injected; no provider call here.
+    runtime = analyst_api.analyst_runtime(request)
+    has_analyst = runtime is not None and runtime.usable
     return {
         "status": "ok",
         "algorithm_versions": science.SNAPSHOT_ALGORITHM_VERSIONS,
         "change_algorithm_versions": science.CHANGE_ALGORITHM_VERSIONS,
+        "analyst_versions": analyst_api.analyst_versions(),
         "phase": 2,
-        "capabilities": ["aoi", "catalog_search", "snapshot_analysis", "change_analysis", "evidence", "tiles"],
-        "not_available": ["analyst", "reports"],
+        "capabilities": ["aoi", "catalog_search", "snapshot_analysis", "change_analysis", "evidence", "tiles"]
+        + (["analyst"] if has_analyst else []),
+        "not_available": (["reports"] if has_analyst else ["analyst", "reports"]),
     }
 
 
@@ -235,7 +241,7 @@ def get_provenance(evidence_id: str, conn: Connection = Depends(db)) -> Any:
     return provenance_view.expand(conn, evidence_id)
 
 
-def create_app() -> FastAPI:
+def create_app(analyst_runtime: analyst_api.AnalystRuntime | None = None) -> FastAPI:
     app = FastAPI(
         title="Aether 2.0 API",
         version="0.2.0-phase2",
@@ -264,14 +270,18 @@ def create_app() -> FastAPI:
         log.exception("unhandled error")
         return _error(request, 500, "internal_error", "internal error")
 
+    app.state.analyst_runtime = analyst_runtime  # B4: injected; None means the analyst is unavailable
     app.include_router(r)
+    analyst_router = APIRouter(prefix="/api/v1")
+    analyst_router.include_router(analyst_api.router)
+    app.include_router(analyst_router)
     tiles_router = APIRouter(prefix="/api/v1")
     tiles_router.include_router(tiles.router)
     app.include_router(tiles_router)
     return app
 
 
-app = create_app()
+app = create_app(analyst_runtime=analyst_api.configured_runtime(get_settings()))
 
 
 def main() -> None:
