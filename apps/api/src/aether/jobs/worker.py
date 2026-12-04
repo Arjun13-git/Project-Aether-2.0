@@ -14,13 +14,14 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aether.analyst.config import build_analyst_provider
 from aether.db.engine import get_engine
 from aether.domain.errors import AetherError
 from aether.geo.io.windows import CachedAssetReader, RasterioAssetReader
 from aether.geo.snapshot import Cancelled
 from aether.geo.stac.client import EarthSearchClient
 from aether.jobs import queue
-from aether.services import change_persistence, snapshot_run
+from aether.services import analyst_job, change_persistence, snapshot_run
 from aether.settings import get_settings
 from aether.storage.store import LocalFilesystemStore
 
@@ -74,6 +75,10 @@ def run_job(engine: Engine, job: dict[str, Any], **deps: Any) -> None:
     t0 = time.perf_counter()
     with _Heartbeat(engine, job) as hb:
         try:
+            if job["kind"] == "analyst_turn":  # Phase 3: terminal session + job written by the analyst layer itself
+                status = analyst_job.execute(engine, job, heartbeat=hb, **deps)
+                log.info("job.analyst id=%s session_status=%s %.1fs", job["id"], status, time.perf_counter() - t0)
+                return
             if job["kind"] != "analysis_run":
                 raise AetherError("job_kind_not_available", f"{job['kind']} jobs do not exist in Phase 1")
             execute = change_persistence.execute if _run_type(engine, job) == "change" else snapshot_run.execute
@@ -111,7 +116,14 @@ def default_deps() -> dict[str, Any]:
         "searcher": EarthSearchClient(s.stac_api_url, s.stac_collection),
         "reader": CachedAssetReader(RasterioAssetReader(), store.root),
         "store": store,
+        **_analyst_deps(),
     }
+
+
+def _analyst_deps() -> dict[str, Any]:
+    """The configured analyst provider (C8A §9.3); no provider when ``AETHER_LLM_PROVIDER`` is unset."""
+    built = build_analyst_provider(get_settings())
+    return {} if built is None else {"analyst_provider": built[0], "analyst_model_config": built[1]}
 
 
 def main() -> None:

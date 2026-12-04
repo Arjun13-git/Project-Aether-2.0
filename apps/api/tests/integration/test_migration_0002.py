@@ -39,7 +39,7 @@ def test_migration_0002_upgrade_downgrade_upgrade(engine: Engine):
         # From a clean database to head.
         command.downgrade(cfg, "base")
         assert "change_events" not in _tables(engine) and "analysis_runs" not in _tables(engine)
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0002")
         assert _version(engine) == "0002" and "change_events" in _tables(engine)
 
         # From an existing Phase 1 database (0001 with data) to 0002: Phase 1 data is untouched.
@@ -47,7 +47,7 @@ def test_migration_0002_upgrade_downgrade_upgrade(engine: Engine):
         assert _version(engine) == "0001" and "change_events" not in _tables(engine)
         with engine.begin() as conn:
             pid = conn.execute(text("INSERT INTO projects (name) VALUES ('phase1 data') RETURNING id")).scalar_one()
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0002")
         with engine.connect() as conn:
             assert conn.execute(text("SELECT name FROM projects WHERE id=:i"), {"i": pid}).scalar_one() == "phase1 data"
 
@@ -82,7 +82,7 @@ def test_migration_0002_upgrade_downgrade_upgrade(engine: Engine):
         before = _tables(engine)
         command.downgrade(cfg, "0001")
         assert _tables(engine) == before - {"change_events"}
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0002")
         assert _version(engine) == "0002" and "change_events" in _tables(engine)
     finally:
         command.upgrade(cfg, "head")
