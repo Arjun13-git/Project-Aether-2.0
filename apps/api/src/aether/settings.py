@@ -6,7 +6,7 @@ import ipaddress
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from aether import science
@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     bind_host: str = "127.0.0.1"
     worker_poll_s: float = 1.0
     log_level: str = "INFO"
+    # Phase 3 analyst (C8A §9.3). Validated by aether.analyst.config, which fails fast on invalid values.
+    llm_provider: str = "none"
+    llm_tier: str | None = None  # external name; normalised to provider_tier
+    llm_model: str = "gemini-3.8-flash"
+    llm_thinking_level: str = "low"
+    llm_max_output_tokens: int = 8192
+    llm_allow_preview: bool = False
+    llm_api_key: SecretStr | None = None  # provider-neutral; never logged, persisted or returned
 
     @field_validator("stac_collection")
     @classmethod
