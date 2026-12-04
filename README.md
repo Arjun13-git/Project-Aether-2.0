@@ -1,67 +1,397 @@
-# Project Aether 2.0
+# Project Aether
 
-**Evidence-first Earth observation and geospatial change-analysis platform.**
+**Evidence-first Earth observation change analysis.**
 
-Project Aether 2.0 is a clean rebuild of the original Aether prototype. It focuses on real Earth-observation data, deterministic geospatial analysis, reproducible evidence, and an optional AI analyst that explains measured results rather than inventing them.
+[![ci](https://github.com/Arjun13-git/Project-Aether-2.0/actions/workflows/ci.yml/badge.svg)](https://github.com/Arjun13-git/Project-Aether-2.0/actions/workflows/ci.yml)
+![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
+![PostGIS](https://img.shields.io/badge/PostgreSQL-PostGIS-336791?logo=postgresql&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![MapLibre](https://img.shields.io/badge/MapLibre-GL-396CB2)
 
-## Core workflow
+Project Aether is an Earth-observation workbench that measures change on the ground from Sentinel-2 imagery, deterministically and reproducibly. It then lets an AI analyst interpret **only** the evidence those measurements produced.
 
-1. Define an area of interest (AOI).
-2. Search real satellite imagery using STAC.
-3. Inspect scene metadata and quality.
-4. Select comparable observations.
-5. Apply deterministic preprocessing and cloud masking.
-6. Compute spectral indices and geospatial measurements.
-7. Detect and represent changes as evidence.
-8. Persist provenance and results.
-9. Visualize findings on an interactive map.
-10. Optionally ask Gemini to explain evidence through controlled tools.
+You give it an area of interest and two comparable time periods. It returns:
+- cloud-masked index composites;
+- a co-registration check;
+- per-pixel spectral change and polygon change events;
+- every number as a traceable measurement with full provenance.
 
-## Repository status
+An optional, strictly scoped AI analyst then explains that evidence in structured, validated, server-rendered sentences. Every rendered claim is linked to the evidence IDs that support it.
 
-This repository starts from zero. The original Aether 1.x codebase is intentionally separate and archived.
+> **The AI does not perform the measurement.** Aether measures deterministically and records evidence. The analyst may only interpret that evidence, and anything it says that the evidence cannot support is rejected.
 
-`System-Design/` contains the local engineering blueprint and is gitignored.
+**Stack:** Python 3.13 · FastAPI · PostgreSQL/PostGIS · rasterio/GDAL · NumPy/SciPy/scikit-image · Shapely/pyproj · Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · MapLibre GL.
 
-## Status: snapshot and two-period change analysis
+---
 
-**Snapshot analysis (Phase 1, frozen).** For an AOI and one period it:
-- discovers Sentinel-2 L2A scenes (Earth Search, `sentinel-2-c1-l2a`);
-- applies deterministic radiometry, SCL cloud masking and per-observation indices (NDVI, NDWI, MNDWI, NDBI);
-- builds median composites;
-- reports coverage and index statistics as traceable Measurements with full provenance;
-- shows the results on a map.
+## Contents
 
-**Change analysis (`change.index_diff.v1`).** For an AOI and two season-matched periods A and B it:
-- runs the snapshot engine for each period inside one self-contained run;
-- measures AOI joint coverage and checks co-registration (phase correlation on NIR QA composites; residual gate 0.5 px);
-- computes Δ = B − A for NDVI, MNDWI and NDBI, classifies significant change, and extracts change events (8-connected, pixel-edge polygons, authoritative GeoPackage);
-- records per-event measurements, sign counts and a rule-based confidence band (`higher`/`moderate`/`lower`), with fractions over `joint_valid_area`;
-- reports a scientific outcome (`completed`, `insufficient_observations`, `insufficient_coverage`, `coregistration_failed`) distinct from infrastructure failure;
-- shows Period A/B layers, Δ layers, categories, the not-compared mask and inspectable events in the change workspace.
+- [Overview](#overview)
+- [Why Aether?](#why-aether)
+- [Architecture](#architecture)
+- [Core design principles](#core-design-principles)
+- [Technical capabilities](#technical-capabilities)
+- [Implementation](#implementation)
+- [AI grounding and safety](#ai-grounding-and-safety)
+- [Reproducibility and validation](#reproducibility-and-validation)
+- [Web application](#web-application)
+- [API](#api)
+- [Repository structure](#repository-structure)
+- [Local development](#local-development)
+- [Testing](#testing)
+- [Roadmap](#roadmap)
+- [Limitations](#limitations)
+- [Project status](#project-status)
+- [Documentation](#documentation)
 
-Validation: synthetic change worlds cover every outcome in tests. Two live Earth Search A/B runs have been recorded (Davis CA and Alviso CA demo AOIs, 2023-06-01→08-15 vs 2024-06-01→08-15, both `completed`). `scripts/repro_check.py` checks snapshot runs; `scripts/repro_change_check.py` re-executes change runs from their recorded catalogue response and compares artifacts, GeoPackage, evidence and events.
+## Overview
 
-Limitations:
-- All change thresholds (`k`, `a_*`, MMU, confidence-band rules) are **untuned engineering defaults**, not calibrated values, and cannot be overridden through the API.
-- The scientific evaluation of change detection (evaluation data and labels, C-13) is **deferred**. No accuracy is claimed.
-- AOIs narrower than about 2.16 km on either UTM axis cannot have co-registration verified. Their events carry a blocking `coregistration_not_verified` limitation and a `lower` band.
-- The change-category colours are a fixed display convention (ADR-021 addendum, accepted 2026-11-09), not a scientific result.
-- The phase-correlation error (`coreg_pcc_error`) is recorded raw as a diagnostic only. It is not a registration-quality or confidence score and gates nothing; registration reliability is not calibrated (C-13). See the Phase 2 limitations.
+Satellite change analysis is easy to make look convincing and hard to make trustworthy. Many steps decide the result: scene selection, cloud masking, compositing, grid alignment, thresholds, area denominators. When those steps are implicit, results cannot be reproduced or audited. When a language model is placed on top, it can produce fluent claims that no measurement supports.
 
-The project does **not** run an AI analyst, generate reports or use any ML model.
+Aether separates the two concerns explicitly.
 
-- Setup: [`docs/LOCAL-DEV.md`](docs/LOCAL-DEV.md)
-- Change analysis: [`docs/phase-2/README.md`](docs/phase-2/README.md) · API: [`docs/phase-2/API.md`](docs/phase-2/API.md) · limitations and scientific caveats: [`docs/phase-2/KNOWN-LIMITATIONS.md`](docs/phase-2/KNOWN-LIMITATIONS.md)
-- Phase 1 architecture and scientific pipeline: [`docs/phase-1/ARCHITECTURE.md`](docs/phase-1/ARCHITECTURE.md)
-- Phase 1 API: [`docs/phase-1/API.md`](docs/phase-1/API.md)
-- Phase 1 known limitations: [`docs/phase-1/KNOWN-LIMITATIONS.md`](docs/phase-1/KNOWN-LIMITATIONS.md)
+1. **A deterministic measurement layer.** Every value is computed by versioned algorithms on the native Sentinel-2 grid. It is stored as immutable evidence linked to its source scenes, parameters, algorithm versions and artifacts.
+2. **A constrained interpretation layer.**
+   - The AI analyst receives a bounded, hashed evidence packet and must answer in a fixed structured schema.
+   - A deterministic validator checks the answer against that packet.
+   - A deterministic server renderer, not the model, writes every sentence and inserts every number.
 
-```text
-apps/api   Python 3.13 · FastAPI · PostGIS · rasterio/GDAL (API, worker, geo engine)
-apps/web   Next.js · MapLibre (UI only)
-infra      PostGIS via Docker Compose
-scripts    demo, fixture fetch, licence report
+## Why Aether?
+
+Typical EO analysis workflows suffer from:
+- **fragmented preprocessing:** masking, compositing and resampling choices scattered across scripts;
+- **weak reproducibility:** results that cannot be regenerated byte for byte;
+- **weak provenance:** numbers that cannot be traced to scenes, parameters and code;
+- **opaque interpretation:** conclusions that mix measurement with inference;
+- **uncontrolled LLM claims:** models that invent areas, coordinates, causes or confidence.
+
+Aether's answer to each:
+- **Deterministic processing:** fixed radiometry, masking, compositing and change rules, each versioned.
+- **Evidence-backed measurements:** every displayed number is a `Measurement` inside immutable `Evidence`.
+- **Explicit provenance:** source items, processing steps, parameters and content hashes are recorded for every run.
+- **Strict contracts:** typed API, packet, schema, validator and renderer versions; any semantic change requires a version bump.
+- **Validation and reproducibility:** regression, determinism and adversarial test suites, plus scripts that re-execute stored runs and compare the bytes.
+- **Constrained AI interpretation:** the model can only cite evidence and choose from fixed vocabularies. It never produces text that a user sees.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U["User · AOI + two periods"] --> CAT["Earth Search STAC catalogue<br/>Sentinel-2 L2A (sentinel-2-c1-l2a)"]
+
+    subgraph M["Deterministic measurement layer"]
+        CAT --> EL["Eligibility E1–E7 · observations"]
+        EL --> RAD["Radiometry (scale/offset from STAC metadata)<br/>SCL cloud mask + dilation"]
+        RAD --> IDX["Per-observation indices<br/>NDVI · NDWI · MNDWI · NDBI"]
+        IDX --> CMP["Per-period median index composites<br/>native UTM grid (10 m / 20 m)"]
+        CMP --> CHG["Change analysis change.index_diff.v1<br/>joint validity · co-registration · Δ = B − A<br/>categories · events · pixel-edge polygons"]
+        CHG --> EV[("Evidence + measurements + provenance<br/>PostGIS · content-addressed artifacts · GeoPackage")]
+    end
+
+    subgraph I["Evidence-constrained interpretation layer"]
+        EV --> PK["Analyst packet analyst.packet.v2<br/>allow-listed facts · hashed · event cap"]
+        PK --> LLM["AI analyst (provider adapter)<br/>structured output only"]
+        LLM --> VAL["Validator analyst.validator.v2<br/>parse · schema · integrity · semantics"]
+        VAL -- "repairable: one repair" --> LLM
+        VAL -- "integrity failure" --> REJ["invalid_output<br/>nothing rendered"]
+        VAL -- "passed" --> REN["Deterministic renderer analyst.render.v2<br/>templates + Aether-inserted numbers"]
+    end
+
+    REN --> OUT["Web UI · REST API · audit records"]
+    EV --> OUT
 ```
 
-Imagery attribution: Contains modified Copernicus Sentinel data. Basemap: OpenFreeMap © OpenMapTiles, data from OpenStreetMap.
+The analyst sits entirely downstream of the evidence. It cannot reach imagery, geometry, the database or the network, and nothing it outputs is shown verbatim.
+
+## Core design principles
+
+| Principle | What it means in Aether |
+|---|---|
+| **Evidence first** | The AI receives a bounded, allow-listed evidence packet, never raw application state, geometry, names, imagery or catalogue strings. |
+| **Deterministic measurement** | Indices, composites, coverage, co-registration, change significance, events and their statistics are computed by versioned deterministic algorithms. |
+| **AI as interpreter** | The model cannot introduce measurements, geometry, coordinates, confidence values, or cause, intent and identity claims. Its schema has no free-text fields. |
+| **Fail closed** | Malformed, out-of-scope, unsupported or unsafe output is rejected as a whole. The system shows a refusal state, never partial output. |
+| **Reproducibility** | Packets, validation results and rendered assessments are byte-deterministic. Stored analysis runs can be re-executed and compared with what was stored. |
+| **Provider neutrality** | Analyst semantics are defined independently of any vendor. The provider, tier and model are configuration behind a capability-gated adapter. |
+| **Provenance** | Every rendered claim carries the evidence IDs it rests on, which link back to measurements, artifacts and source scenes. |
+
+## Technical capabilities
+
+| Layer | Technology / approach |
+|---|---|
+| EO imagery | Sentinel-2 Level-2A, collection `sentinel-2-c1-l2a` |
+| Catalogue | Earth Search (STAC) via `pystac-client`; asset hrefs checked against an allow-listed prefix before any read |
+| Radiometry | DN × scale + offset from per-asset STAC `raster:bands`; unexpected metadata excludes the item |
+| Spatial grid | AOI's UTM zone on the native Sentinel-2 lattice (10 m and 20 m grids, 20 m nesting 10 m exactly); reflectance never reprojected or interpolated |
+| Cloud masking | Sentinel-2 Scene Classification Layer (`mask.scl.v1`): valid classes 4/5/6; cloud and shadow classes dilated by a 60 m disk |
+| Indices | NDVI, NDWI (McFeeters), MNDWI, NDBI, computed per observation (`indices.s2.v1`) |
+| Compositing | Per-pixel median of per-observation indices, with a count of valid observations per pixel |
+| Co-registration | Phase correlation on NIR composites (scikit-image); residual gate 0.5 px |
+| Change analysis | `change.index_diff.v1`: Δ = B − A over jointly valid pixels; robust-reference and absolute thresholds; six change categories; 8-connected events with a minimum mapping unit |
+| Geometry | Pixel-edge polygons in native UTM; authoritative `change_events.gpkg` (pyogrio), EPSG:4326 GeoJSON copy |
+| Evidence | Immutable, run-scoped evidence and measurements with denominators, limitations, confidence bands and provenance |
+| AI packet | `analyst.packet.v2`: canonical JSON, SHA-256 bound, allow-listed facts, top-20 event cap with explicit truncation metadata |
+| AI schema / validation | `analyst.v2` structured output, validated by `analyst.validator.v2` (staged; repairable vs integrity failures) |
+| Rendering | `analyst.render.v2` frozen templates with `analyst.precision.v1` number formatting |
+| Provider architecture | Vendor-neutral `(provider, provider_tier, model)` interface with a capability gate; offline fake provider; Gemini adapter on the `google-genai` SDK (Interactions API) |
+| Jobs | PostgreSQL job table with `SELECT … FOR UPDATE SKIP LOCKED` worker, heartbeats and cancellation |
+| Storage | Content-addressed artifact store (cloud-optimised GeoTIFFs, GeoPackage) |
+| Backend | Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, rasterio/GDAL, rio-tiler map tiles |
+| Database | PostgreSQL + PostGIS (Docker Compose for local development) |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, MapLibre GL, OpenFreeMap basemap |
+| Quality | pytest (unit, PostGIS integration, adversarial, determinism), Node test runner, ruff, mypy, ESLint, `tsc`, licence audit, CI on GitHub Actions |
+
+## Implementation
+
+### Phase 1: deterministic EO snapshot
+
+For one AOI and one period, Aether:
+- validates the AOI (geodesic area up to 100 km²);
+- searches Earth Search and applies eligibility rules (E1–E7);
+- reads exact-lattice windows of six assets (blue, green, red and NIR at 10 m; SWIR and SCL at 20 m);
+- normalises reflectance and applies the SCL mask;
+- computes the four indices per observation, then builds median composites.
+
+Coverage and index statistics are persisted as measurements inside immutable evidence, with outcomes that distinguish valid results from insufficient data. Results appear on the map as true-colour, index, valid-observation-count and no-data layers.
+
+### Phase 2: deterministic change analysis
+
+For one AOI and two season-matched periods A and B (each 30–120 days, with midpoints within 30 days of each other in the year), one self-contained run:
+- runs the snapshot engine for each period, requiring at least 3 usable observations per period;
+- computes **joint validity** and AOI joint coverage (minimum 0.5);
+- checks **co-registration** with phase correlation. Registration that cannot be assessed is recorded as a blocking limitation, never silently ignored.
+- computes **Δ = B − A** for NDVI, MNDWI and NDBI, flags significant change, and assigns one of six categories: water increase or decrease, built/bare increase, vegetation loss or gain, other significant;
+- extracts **8-connected change events** with pixel-edge polygons and per-event measurements (area, median Δ per index, strength, support), plus a rule-based confidence band (`higher` / `moderate` / `lower`);
+- reports change fractions over `joint_valid_area`, never over the whole AOI;
+- writes an authoritative **GeoPackage** and persists everything in one transaction.
+
+Scientific outcomes (`completed`, `insufficient_observations`, `insufficient_coverage`, `coregistration_failed`) are kept distinct from infrastructure failures. Identical requests return the existing run.
+
+### Phase 3: evidence-constrained AI analyst
+
+| Component | Implementation |
+|---|---|
+| Analyst packet | Deterministic builder that reads a completed change run read-only and emits allow-listed facts, measurements and limitations. Canonical JSON is SHA-256 bound. Text hygiene rejects markup or control characters in any field. |
+| Structured schema | `analyst.v2`: claim types, sections, parameters, caveats and "unanswered" items drawn only from fixed vocabularies. There is no free text. |
+| Staged validator | Parse → schema → integrity (evidence scope, packet binding, identifiers) → semantics → cross-field rules. Repairable failures get exactly one repair; integrity failures never do. |
+| Deterministic renderer | Frozen templates and phrase tables. Aether inserts every number from packet measurements with fixed precision. Output is byte-identical across processes. |
+| Provider abstraction | A vendor-neutral provider interface with a capability gate: structured JSON Schema output, system instruction, single request with no SDK retries, continuation disabled, output-token limit. |
+| Orchestration | One shared retry and deadline budget (110 s global, at most 40 s per call, at most 5 provider requests). Timeout, rate-limit, unavailability and cancellation are each classified separately. |
+| Persistence and worker | Additive migration `0003`. Sessions with one active session per request identity under concurrency. Immutable attempts, assessments, claims and claim-to-evidence links. A forward-only lifecycle with a single atomic terminal transaction. |
+| API | Preflight, explicit consent with a versioned disclosure, idempotent submission, session polling, assessment, packet and audit retrieval. The API never calls a model; only the worker does. |
+| Frontend | A collapsible "AI interpretation" panel below the deterministic results. It shows consent, a polled status, the rendered assessment, evidence links to the existing evidence panel, provenance, and AI claims inside the event inspector. |
+
+Provider adapters support integration with compatible structured-output LLMs. The current development target is **Gemini** (`gemini-3.8-flash`, free tier, `google-genai` 3.6.1 Interactions API). Each provider, model and configuration must pass a live conformance gate on synthetic packets before it can be enabled. An offline fake provider drives development and the test suites.
+
+## AI grounding and safety
+
+Model output is treated as **untrusted input**.
+
+- **Bounded input.** The packet contains only allow-listed facts and measurements for one run, with no geometry, AOI names, imagery or catalogue strings. Instruction-like markup in any packet string fails the build.
+- **Evidence IDs and scoping.** Every claim must cite evidence IDs in the packet. IDs from another run or AOI, unknown IDs and events outside the packet are integrity failures.
+- **Packet binding.** The answer must echo the packet's SHA-256. The request identity covers the packet hash, prompt hash, response-schema hash, provider, tier, adapter, model and configuration.
+- **Vocabulary-only output.** Claim types, categories, topics and reasons are closed enums. Unknown fields, free text, cause, intent, identity and activity claims are rejected.
+- **Fail closed.** An answer that fails integrity checks ends as `invalid_output` and nothing is rendered. A repairable answer gets one repair at most. A renderer failure becomes `internal_error`, never a partial answer.
+- **Deterministic rendering.** Users see only server templates. Numbers come from Aether's measurements, and the frontend formats or computes nothing.
+- **Immutable audit.** Packets, raw model outputs (as escaped data), validation reports and rendered assessments are stored immutably. Packet and audit endpoints expose them for review.
+- **Consent and data handling.** Each request requires explicit acknowledgement of a disclosure specific to the provider and tier. API keys come from the environment only and are never logged, persisted, hashed into identities or returned.
+- **Provider-neutral semantics.** Changing the provider or model changes configuration and request identity, never the packet, schema, validator, renderer or API meaning.
+
+## Reproducibility and validation
+
+**Engineering validation** establishes deterministic behaviour, contract enforcement, reproducibility and failure handling. **Scientific accuracy evaluation** (how well detected change matches change on the ground) is a separate research protocol, and no accuracy is inferred from software tests.
+
+| Check | Recorded result |
+|---|---|
+| Phase 1 reproduction (`scripts/repro_check.py`) | 6/6 stored snapshot runs re-executed; 48/48 measured artifacts byte-identical |
+| Phase 2 reproduction (`scripts/repro_change_check.py`) | 2/2 stored change runs re-executed; artifacts including the GeoPackage, evidence, measurements and events identical |
+| Packet determinism | 19/19 evaluation packets byte- and hash-identical across three processes with different hash seeds |
+| Adversarial evaluation | 87 fixtures across 24 categories: all rejected with the exact expected codes, and all end `invalid_output` with nothing rendered and the exact number of provider calls |
+| Injection evaluation | 44 synthetic checks: markup fails closed; plain instruction text stays packet data, never reaches the system instruction or rendered output; a provider that obeys the injection is rejected |
+| Infrastructure fixtures | Retry, rate-limit, timeout, deadline, cancellation and reaper scenarios with exact provider-call counts |
+| Renderer and orchestration | Byte-identical rendered assessments across processes; identical responses give identical terminal sessions |
+
+The deterministic pipeline has also run end to end on real Sentinel-2 data: two live A/B change runs on civilian demonstration areas (Davis, CA and Alviso, CA). These show the pipeline works on real imagery; they are not accuracy measurements. Details are in [`docs/phase-2/README.md`](docs/phase-2/README.md) and [`docs/phase-3/EVALUATION-RESULTS.md`](docs/phase-3/EVALUATION-RESULTS.md).
+
+## Web application
+
+1. **Select or create an AOI** by pasting a GeoJSON geometry. It is validated and measured geodesically.
+2. **Choose the analysis mode:** a snapshot of one period, or change between Period A and Period B.
+3. **Run preflight**, which checks catalogue availability, eligible observations and grid support without reading pixels.
+4. **Submit the analysis** and follow job progress, with cancellation if needed.
+5. **Inspect the layers:** true colour, index composites, valid-observation counts, Δ layers, change categories and the not-compared mask.
+6. **Inspect change events** in the event inspector: category, area, confidence band and boundary flag.
+7. **Open evidence and provenance:** measurements, limitations, source scenes, processing steps and artifacts.
+8. **Request an AI interpretation:** review what will be sent, read the disclosure, acknowledge it and send.
+9. **Review structured findings:** summary, findings, per-event interpretation, limitations, and topics the analyst explicitly leaves unanswered.
+10. **Trace each finding to evidence:** every evidence ID on a claim opens the evidence panel.
+
+## API
+
+All routes are under `/api/v1`. The OpenAPI document is served at `/docs` when the API is running.
+
+| Area | Method and route | Purpose |
+|---|---|---|
+| Meta | `GET /health` | Status, algorithm and analyst versions, capabilities |
+| Projects and AOIs | `POST/GET /projects` · `GET/DELETE /projects/{project_id}` · `POST/GET /projects/{project_id}/aois` · `GET /aois/{aoi_id}` | Projects and immutable AOIs |
+| Catalogue | `POST /catalog/search` | Earth Search scene search with eligibility |
+| Analyses | `POST /analyses/preflight` · `POST /analyses` · `GET /analyses/{analysis_id}` · `GET /projects/{project_id}/analyses` | Preflight, submit (snapshot or change), status |
+| Results | `GET /analyses/{analysis_id}/layers` · `GET /changes` · `GET /analyses/{run_a}/compare/{run_b}` | Map layers, change events as GeoJSON, whether two snapshots may be shown side by side (computes nothing) |
+| Evidence | `GET /evidence/{evidence_id}` · `GET /evidence/{evidence_id}/provenance` | Evidence and its full provenance chain |
+| Jobs | `GET /jobs/{job_id}` · `POST /jobs/{job_id}/cancel` | Job status and cancellation |
+| Tiles | `GET /tiles/{artifact_id}/{z}/{x}/{y}.png` | Map tiles rendered from stored artifacts |
+| Analyst | `GET /analyses/{analysis_id}/analyst/preflight` | Eligibility, packet hash and scope, provider and tier, disclosure (no model call) |
+| | `POST /analyses/{analysis_id}/analyst` | Submit with explicit consent; idempotent per request identity |
+| | `GET /analyses/{analysis_id}/analyst` | Analyst sessions of a run, newest first |
+| | `GET /analyst/sessions/{session_id}` | Session status, provider metadata, error code |
+| | `GET /analyst/sessions/{session_id}/assessment` | The stored rendered assessment (completed sessions only) |
+| | `GET /analyst/sessions/{session_id}/packet` | The exact canonical packet that was sent |
+| | `GET /analyst/sessions/{session_id}/audit` | Per-attempt raw output (as data), validation report and retries |
+
+Endpoint details: [`docs/phase-1/API.md`](docs/phase-1/API.md), [`docs/phase-2/API.md`](docs/phase-2/API.md), [`docs/phase-3/API.md`](docs/phase-3/API.md).
+
+## Repository structure
+
+```text
+Project-Aether-2.0/
+├── apps/
+│   ├── api/                      Python 3.13 backend (uv)
+│   │   ├── src/aether/
+│   │   │   ├── geo/              deterministic EO engine: AOI, grid, STAC, radiometry, masks,
+│   │   │   │                     indices, composites, co-registration, change analysis
+│   │   │   ├── evidence/         evidence, measurements and provenance
+│   │   │   ├── analyst/          packet, schema, validator, renderer, prompt, orchestrator,
+│   │   │   │                     provider interface, fake and Gemini adapters
+│   │   │   ├── services/         snapshot, change and analyst persistence
+│   │   │   ├── jobs/             queue and worker
+│   │   │   ├── api/              FastAPI app, analyst routes, tiles
+│   │   │   ├── db/ domain/ storage/
+│   │   ├── migrations/versions/  0001 Phase 1 · 0002 Phase 2 · 0003 Phase 3 analyst
+│   │   └── tests/                unit, integration (PostGIS), fixtures
+│   └── web/                      Next.js frontend (pnpm)
+│       └── src/{app,components,lib}
+├── docs/                         LOCAL-DEV, phase-1, phase-2, phase-3
+├── infra/                        PostGIS via Docker Compose
+└── scripts/                      reproduction checks, demo, licence report, fixture tools
+```
+
+## Local development
+
+Single user, localhost only. The API refuses to bind to a non-loopback address. No GPU is needed. Full guide: [`docs/LOCAL-DEV.md`](docs/LOCAL-DEV.md).
+
+**Prerequisites:**
+- Docker with Compose, which runs PostGIS only;
+- `uv`, which installs Python 3.13 and the locked dependencies;
+- Node.js 26 and pnpm 11;
+- HTTPS access to Earth Search and its Sentinel-2 bucket.
+
+**Database**
+
+```bash
+cp infra/.env.example infra/.env            # set AETHER_DB_PASSWORD (git-ignored)
+docker compose -f infra/compose.yaml up -d  # PostGIS on 127.0.0.1:55432 (databases aether + aether_test)
+```
+
+**Backend:** all commands run from `apps/api`.
+
+```bash
+cd apps/api
+cp .env.example .env                  # set AETHER_DATABASE_URL with the password from infra/.env
+uv sync                               # Python 3.13 environment from uv.lock
+uv run alembic upgrade head           # migrations 0001 → 0003
+uv run python -m aether.api.app       # API on http://127.0.0.1:8000 (OpenAPI at /docs)
+uv run python -m aether.jobs.worker   # worker, in a second terminal
+```
+
+**Frontend**
+
+```bash
+cd apps/web
+pnpm install
+pnpm dev                              # http://127.0.0.1:3000, proxies /api to the backend
+```
+
+**Environment.**
+- `apps/api/.env.example` documents every setting: database, storage root, STAC endpoint, log level, test database, and the optional AI analyst.
+- `.env` files are git-ignored. Never commit real credentials.
+- With no analyst provider configured, the analyst reports itself unavailable and the rest of the application is unaffected.
+- Provider configuration and the conformance gate are described in [`docs/phase-3/PROVIDERS.md`](docs/phase-3/PROVIDERS.md).
+
+## Testing
+
+```bash
+# Backend (from apps/api)
+uv run pytest                                      # unit tests; network and live-model tests excluded by default
+AETHER_TEST_DATABASE_URL=… uv run pytest           # plus PostGIS integration tests (separate, disposable database)
+uv run ruff check src tests migrations ../../scripts
+uv run ruff format --check src tests
+uv run mypy src
+uv run python ../../scripts/licence_report.py --fail-on-denied
+
+# Reproduction of stored runs (from apps/api, against the development database)
+uv run python ../../scripts/repro_check.py         # snapshot runs
+uv run python ../../scripts/repro_change_check.py  # change runs
+
+# Frontend (from apps/web)
+pnpm test                                          # presentation-logic tests (Node test runner)
+pnpm typecheck && pnpm lint && pnpm build
+```
+
+The suites include:
+- the analyst evaluation: `tests/unit/test_analyst_validator.py` and `test_analyst_evaluation.py` for the adversarial, injection and determinism checks;
+- `tests/integration/test_analyst_evaluation_db.py` for packets built from persisted runs.
+
+Tests that reach external services are opt-in markers, never part of the default run:
+- `live` reaches Earth Search;
+- `live_llm` runs the live model conformance gate.
+
+CI (`.github/workflows/ci.yml`) runs the backend checks against a PostGIS service and the frontend checks.
+
+## Roadmap
+
+- **Live provider conformance and evaluation:** complete the live conformance gate and the owner-reviewed live evaluation for the configured model, then enable it as the default analyst.
+- **Interactive analyst:** a question-and-answer mode over read-only evidence tools, under the same evidence and validation contracts.
+- **Reports:** evidence-templated reports built from validated claims.
+- **Scientific evaluation:** a labelled evaluation protocol for change-detection accuracy, and calibration of today's engineering thresholds.
+- **Additional providers:** further structured-output model adapters, each with its own disclosure and conformance gate.
+- **Deployment hardening:** an S3-compatible artifact store and an authentication design before any non-local deployment.
+- **Learned models (post-MVP):** candidate models such as learned cloud masking or segmentation, each gated by an architecture decision, licensed data and an evaluation.
+
+## Limitations
+
+- **Resolution and sensor.** Sentinel-2 at 10–20 m from one collection; small features and sub-pixel change are out of reach.
+- **Observation availability.** Cloud cover and too few usable observations yield explicit `insufficient_*` outcomes rather than numbers. SCL masking can miss thin cloud and confuse bright surfaces.
+- **Seasonal comparability.** Periods must be season-matched; phenology and illumination still influence index differences.
+- **Engineering thresholds.** Change thresholds, minimum mapping unit and confidence-band rules are versioned, untuned engineering defaults, not calibrated values. Confidence bands indicate data quality, not probability.
+- **Categories.** Category names describe a typical correlate of an index change, not verified land cover.
+- **Co-registration support.** AOIs narrower than about 2.16 km on either axis cannot have registration verified; their events carry a blocking limitation and a `lower` band.
+- **Interpretation scope.** The AI analyst can only be as informative as the deterministic evidence. It interprets at most the 20 largest events per run, with an explicit truncation notice.
+- **Scope of use.** Single user, local deployment, no authentication. Aether is an observation and measurement tool, not a targeting or attribution system.
+
+## Project status
+
+Project Aether is an actively developed research and engineering system. Implemented and validated by deterministic, regression, reproducibility and adversarial test suites:
+- the deterministic Sentinel-2 snapshot and change-analysis pipeline;
+- the evidence and provenance architecture;
+- the evidence-constrained analyst stack: packet, validator, renderer, orchestration, persistence, API and UI.
+
+Still part of the ongoing validation and deployment roadmap:
+- live conformance of external LLM providers;
+- the live analyst evaluation;
+- scientific accuracy evaluation of change detection.
+
+## Documentation
+
+- [Local development](docs/LOCAL-DEV.md)
+- Phase 1: [architecture and scientific pipeline](docs/phase-1/ARCHITECTURE.md) · [API](docs/phase-1/API.md) · [known limitations](docs/phase-1/KNOWN-LIMITATIONS.md)
+- Phase 2: [change analysis](docs/phase-2/README.md) · [API](docs/phase-2/API.md) · [known limitations](docs/phase-2/KNOWN-LIMITATIONS.md)
+- Phase 3:
+  - [packet builder](docs/phase-3/PACKET-BUILDER.md) · [validator](docs/phase-3/VALIDATOR.md) · [renderer](docs/phase-3/RENDERER.md) · [orchestration](docs/phase-3/ORCHESTRATION.md)
+  - [providers](docs/phase-3/PROVIDERS.md) · [persistence](docs/phase-3/PERSISTENCE.md) · [API](docs/phase-3/API.md) · [frontend](docs/phase-3/FRONTEND.md)
+  - [evaluation results](docs/phase-3/EVALUATION-RESULTS.md) · [release readiness](docs/phase-3/RELEASE-READINESS.md) · [provider conformance record](docs/phase-3/GEMINI-CONFORMANCE.md)
+
+---
+
+Imagery attribution: contains modified Copernicus Sentinel data. Basemap: OpenFreeMap © OpenMapTiles, data from OpenStreetMap.
