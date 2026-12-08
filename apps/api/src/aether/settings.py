@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 8192
     llm_allow_preview: bool = False
     llm_api_key: SecretStr | None = None  # provider-neutral; never logged, persisted or returned
+    # VHR CV evidence layer (ADR-025). Off by default; Phase 1–3 never depend on it.
+    cv_detection_enabled: bool = False
 
     @field_validator("stac_collection")
     @classmethod

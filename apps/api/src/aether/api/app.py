@@ -16,6 +16,7 @@ from aether import science
 from aether.api import analyst as analyst_api
 from aether.api import schemas as S
 from aether.api import tiles
+from aether.cv.registry import CV_LIMITATIONS
 from aether.db import repo
 from aether.db.engine import allow_project_delete, get_engine
 from aether.domain.errors import AetherError, NotFound
@@ -232,8 +233,15 @@ def cancel_job(job_id: uuid.UUID, conn: Connection = Depends(db)) -> Any:
 @r.get("/evidence/{evidence_id}", response_model=S.Evidence, responses=ERR, tags=["evidence"])
 def get_evidence(evidence_id: str, conn: Connection = Depends(db)) -> Any:
     ev = repo.get_evidence(conn, evidence_id)
-    ev["limitations"] = [{**lim, "text": LIMITATIONS[lim["code"]].text} for lim in ev["limitations"]]
+    ev["limitations"] = [{**lim, "text": _limitation_text(lim["code"])} for lim in ev["limitations"]]
     return ev
+
+
+def _limitation_text(code: str) -> str:
+    """Phase registry first (unchanged behaviour); CV codes (ADR-025) come from the separate CV registry."""
+    if code in LIMITATIONS:
+        return LIMITATIONS[code].text
+    return CV_LIMITATIONS[code].text
 
 
 @r.get("/evidence/{evidence_id}/provenance", responses=ERR, tags=["evidence"])
