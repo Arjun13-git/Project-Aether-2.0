@@ -26,7 +26,7 @@ The database listens on loopback only. The PostGIS extension is created by the m
 cd apps/api
 cp .env.example .env            # use the password from infra/.env
 uv sync                         # Python 3.13 venv from uv.lock
-uv run alembic upgrade head     # schema: 0001_phase1_baseline + 0002_phase2_change + 0003_phase3_analyst
+uv run alembic upgrade head     # schema: 0001_phase1_baseline + 0002_phase2_change + 0003_phase3_analyst + 0004_cv_evidence_layer (additive; ADR-025)
 uv run python -m aether.api.app       # API on http://127.0.0.1:8000  (OpenAPI: /docs)
 uv run python -m aether.jobs.worker   # worker (separate terminal)
 ```

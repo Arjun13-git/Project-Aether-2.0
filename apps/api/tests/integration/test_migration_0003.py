@@ -33,7 +33,8 @@ def _tables(engine: Engine) -> set[str]:
 def test_migration_0003_upgrade_downgrade_upgrade(engine: Engine):
     cfg = _cfg()
     try:
-        command.upgrade(cfg, "head")
+        # Pinned to the revision under test (0004 now follows it; ADR-025). Assertions are unchanged.
+        command.downgrade(cfg, "0003")
         at_head = _tables(engine)
         assert at_head >= ANALYST_TABLES
         with engine.connect() as conn:
@@ -82,7 +83,7 @@ def test_migration_0003_upgrade_downgrade_upgrade(engine: Engine):
                 conn.execute(text("SELECT count(*) FROM pg_proc WHERE proname = 'aether_analyst_session_guard'")).scalar_one()
                 == 0
             )
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0003")
         assert _tables(engine) == at_head
     finally:
         command.upgrade(cfg, "head")
