@@ -9,6 +9,7 @@ dependencies = [
     "geoalchemy2>=0.20.0",
     "google-genai==3.6.1",
     "numpy>=2.5.4",
+    "onnxruntime==1.32.0",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.15.0",
@@ -35,6 +36,7 @@ packages = ["src/aether"]
 dev = [
     "httpx>=0.28.1",
     "mypy>=2.4.0",
+    "onnx==1.23.2",
     "pytest>=9.1.1",
     "ruff>=0.17.0",
 ]
