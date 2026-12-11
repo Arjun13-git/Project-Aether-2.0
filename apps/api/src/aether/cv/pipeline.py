@@ -18,7 +18,7 @@ from aether.cv.evidence import CvEvidence, comparison_evidence, detection_eviden
 from aether.cv.fusion import FusionResult, SpectralContext, fuse_comparison, fuse_detection_run
 from aether.cv.match import ComparisonResult, compare
 from aether.cv.postprocess import DetectionRun, postprocess
-from aether.cv.source import SourceCandidate, admit_source
+from aether.cv.source import SourceCandidate, SourceImage, admit_source
 
 
 def _aoi_identity(aoi: dict[str, Any]) -> dict[str, str]:
@@ -66,7 +66,11 @@ class DetectionOutput:
 
 
 def detect(aoi: dict[str, Any], candidate: SourceCandidate, detector: Detector) -> DetectionOutput:
-    image = admit_source(candidate, aoi["geometry"])
+    return detect_image(aoi, admit_source(candidate, aoi["geometry"]), detector)
+
+
+def detect_image(aoi: dict[str, Any], image: SourceImage, detector: Detector) -> DetectionOutput:
+    """Detector → postprocess → evidence for an already admitted window (e.g. ``naip.read_naip(...).image``)."""
     inference = run_detector(detector, image.rgb, image.inspectable)
     run = postprocess(image, inference)
     key = detection_request_key(aoi, run)

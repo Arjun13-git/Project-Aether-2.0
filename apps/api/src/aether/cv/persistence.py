@@ -232,6 +232,11 @@ def persist_detection(
     from aether.cv.postprocess import provenance_steps
 
     run = out.run
+    if not run.image.synthetic:
+        # source §5/§8: a real window must be stored as a content-addressed artifact referenced by its evidence.
+        # That storage (an additive artifact kind) is not built in Stage D, so real-source runs are never persisted.
+        msg = "persisting real NAIP runs is not enabled: window artifact storage is not implemented"
+        raise CvRefused("cv_source_not_allowed", msg)
     js = write_bytes(store.tmp_path(".json"), run.canonical_bytes)
     gp = write_detections_gpkg(store.tmp_path(".gpkg"), run)
     return _write_run(
@@ -246,7 +251,7 @@ def persist_detection(
             "detector": run.inference.identity.as_dict(),
         },
         outcome=run.outcome,
-        synthetic=run.image.synthetic or run.inference.identity.detector_kind == "fake",
+        synthetic=run.image.synthetic or run.inference.identity.synthetic,
         result_sha256=run.detections_sha256,
         steps=provenance_steps(run),
         files=[("cv_detections_json", js), ("cv_detections_gpkg", gp)],
@@ -287,7 +292,7 @@ def persist_comparison(
         params=V.match_parameters(),
         inputs={"detection_request_keys": [a.request_key, b.request_key]},
         outcome="ok",
-        synthetic=a.run.image.synthetic or b.run.image.synthetic or a.run.inference.identity.detector_kind == "fake",
+        synthetic=a.run.image.synthetic or b.run.image.synthetic or a.run.inference.identity.synthetic,
         result_sha256=out.result.matches_sha256,
         steps=provenance_steps(out.result),
         files=[("cv_matches_json", js)],

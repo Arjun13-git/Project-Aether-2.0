@@ -1,8 +1,8 @@
 """VHR source admissibility and window reading (``cv.source.v1``).
 
-Stage C accepts in-memory candidates only. The NAIP STAC adapter, href allow-list and SAS signing are Stage D.
-Sentinel-2 (any collection, product or artifact) is refused before anything else is checked. Nothing is
-resampled. The detector sees RGB ``uint8`` only.
+A candidate's pixels are either an in-memory array (synthetic, Stage C) or a :class:`WindowReader` over an opened
+COG (NAIP, Stage D ``naip`` adapter), which reads only the admitted window. Sentinel-2 (any collection, product or
+artifact) is refused before anything else is checked. Nothing is resampled. The detector sees RGB ``uint8`` only.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import shapely
@@ -30,6 +30,21 @@ _S2_COLLECTION_MARKERS = ("sentinel", "earth-search", "earth_search", "copernicu
 _S2_ITEM_ID = re.compile(r"^S2[A-D]_")  # Sentinel-2 product / Earth Search item naming
 
 
+class WindowReader(Protocol):
+    """Lazy pixel access for a remote COG: metadata up front, pixels only for the admitted window."""
+
+    @property
+    def dtype(self) -> np.dtype[Any]: ...
+
+    @property
+    def ndim(self) -> int: ...
+
+    @property
+    def shape(self) -> tuple[int, int, int]: ...  # (bands, rows, cols)
+
+    def read_rgb_window(self, row0: int, row1: int, col0: int, col1: int) -> np.ndarray: ...
+
+
 @dataclass(frozen=True)
 class SourceCandidate:
     """An item offered to the CV source boundary: its metadata plus its full image (bands, rows, cols)."""
@@ -39,7 +54,7 @@ class SourceCandidate:
     acquisition: str  # STAC ``datetime`` (single instant) or ISO date
     crs_epsg: int
     transform: tuple[float, float, float, float, float, float]  # affine a, b, c, d, e, f (rasterio order)
-    pixels: np.ndarray
+    pixels: np.ndarray | WindowReader
     band_names: tuple[str, ...] | None = None
     nodata: int | None = None
     naip_year: int | None = None
@@ -47,6 +62,9 @@ class SourceCandidate:
     collection: str | None = None
     href: str | None = None
     naip_state: str | None = None
+    # Catalogue record for real sources (stac_api, collection, candidate IDs, licence exactly as supplied). Values
+    # are strings or tuples of strings. Empty for synthetic candidates.
+    catalog: tuple[tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,6 +89,7 @@ class SourceImage:
     inspectable_area_m2: float
     lonlat_centroid: tuple[float, float]
     limitations: tuple[str, ...] = field(default=())
+    catalog: tuple[tuple[str, Any], ...] = field(default=())
 
     @property
     def width(self) -> int:
@@ -225,7 +244,7 @@ def admit_source(candidate: SourceCandidate, aoi_geojson_4326: dict[str, Any]) -
     row1 = min(h_img, math.ceil((miny - f0) / e) + m)
     if (col1 - col0) < V.MIN_WINDOW_PX or (row1 - row0) < V.MIN_WINDOW_PX:
         raise _refuse("cv_aoi_too_small", f"AOI window {col1 - col0} × {row1 - row0} px is below {V.MIN_WINDOW_PX} px")
-    rgb = np.ascontiguousarray(candidate.pixels[:3, row0:row1, col0:col1], dtype=np.uint8)
+    rgb = _read_rgb(candidate.pixels, row0, row1, col0, col1)
     win_t = (a, 0.0, c0 + a * col0, 0.0, e, f0 + e * row0)
     valid = np.ones(rgb.shape[1:], dtype=bool)
     if candidate.nodata is not None:
@@ -259,7 +278,18 @@ def admit_source(candidate: SourceCandidate, aoi_geojson_4326: dict[str, Any]) -
         inspectable_area_m2=float(inspectable.sum()) * px_area,
         lonlat_centroid=(float(centroid.x), float(centroid.y)),
         limitations=lims,
+        catalog=candidate.catalog,
     )
+
+
+def _read_rgb(px: np.ndarray | WindowReader, row0: int, row1: int, col0: int, col1: int) -> np.ndarray:
+    """Bands 1–3 of the window, exactly as stored (no resampling, no reordering)."""
+    if isinstance(px, np.ndarray):
+        return np.ascontiguousarray(px[:3, row0:row1, col0:col1], dtype=np.uint8)
+    rgb = px.read_rgb_window(row0, row1, col0, col1)
+    if rgb.dtype != np.uint8 or rgb.shape != (3, row1 - row0, col1 - col0):
+        raise _refuse("cv_read_failed", "the window read returned an unexpected shape or dtype")
+    return np.ascontiguousarray(rgb)
 
 
 def pixel_area_m2(image: SourceImage) -> float:

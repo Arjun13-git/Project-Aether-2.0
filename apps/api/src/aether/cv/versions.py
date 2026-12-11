@@ -133,3 +133,38 @@ def fusion_parameters() -> dict[str, object]:
         "max_records": MAX_FUSION_RECORDS,
         "untuned": True,
     }
+
+
+# --- Stage D infrastructure (ADR-025 Stage D) --------------------------------------------------------------
+# None of these enters ``VERSIONS``: they identify a detector or a source read and travel in the detector identity
+# (manifest) and the source record, so Stage C request keys and hashes are unchanged.
+
+# cv.detector.v1 §2.2 / §4: model manifest and serving runtime.
+MODEL_MANIFEST_VERSION: Final = "cv.model_manifest.v1"
+ORT_VERSION: Final = "1.32.0"  # licence verified from the bundled wheel LICENSE (MIT), wheel sha256 pinned in uv.lock
+ORT_PROVIDER: Final = "CPUExecutionProvider"  # the only provider ever passed to a session
+ORT_SESSION_OPTIONS: Final[dict[str, str]] = {
+    "intra_op_num_threads": "1",
+    "inter_op_num_threads": "1",
+    "execution_mode": "ORT_SEQUENTIAL",
+    "graph_optimization_level": "ORT_ENABLE_BASIC",
+    "use_deterministic_compute": "true",
+}
+# The §5 input tensor as implemented by ``detector.tile_tensor``. PROVISIONAL for RF-DETR: Stage E must confirm the
+# constants against the verified export; a difference is a cv.detector version bump (detector §5).
+PREPROCESS_ID: Final = "cv.preprocess.rgb8_div255_imagenet_nchw512.v1"
+# The §6 decoding (sigmoid, per-query argmax with ties to the lower index, normalised cx/cy/w/h → tile px).
+DECODER_ID: Final = "cv.decode.cxcywh_sigmoid_argmax.v1"
+MODEL_ARTIFACT_CLASSES: Final = ("synthetic_test", "production")
+SYNTHETIC_TEST_MODEL_PREFIX: Final = "aether.cv.synthetic_test."
+PRODUCTION_MODEL_ID: Final = "aether.cv.building.rfdetr_s"
+ONNX_OPSET: Final = 17
+
+# cv.source.v1 §2–§3: NAIP via Planetary Computer. Host observed in a live STAC response on 2026-12-08.
+PC_STAC_API: Final = "https://planetarycomputer.microsoft.com/api/stac/v1"
+NAIP_COLLECTION: Final = "naip"
+NAIP_ASSET_KEY: Final = "image"
+NAIP_HREF_HOST: Final = "naipeuwest.blob.core.windows.net"
+NAIP_HREF_PATH_PREFIX: Final = "/naip/"
+PC_SAS_TOKEN_URL: Final = "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip"
+SOURCE_READ_ATTEMPTS: Final = 3  # source §7: at most 3 attempts with the C1 back-off policy

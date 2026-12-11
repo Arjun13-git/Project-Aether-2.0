@@ -335,3 +335,34 @@ def test_migration_0004_downgrade_restores_0003_and_upgrade_restores_head(engine
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0004"
     json.dumps(head)
+
+
+def test_stage_d_onnx_synthetic_run_persists_with_its_identity_and_synthetic_marking(
+    engine: Engine, change_world, tmp_path_factory: pytest.TempPathFactory
+):
+    """Stage D: a run from the test-generated ONNX model persists like any CV run, flagged synthetic end to end."""
+    from aether.cv.onnx_detector import OnnxDetector
+    from tests import cv_onnx_fixture as F
+
+    mp, mo, m = F.write(tmp_path_factory.mktemp("onnx_db"))
+    det = OnnxDetector.from_files(mp, mo)
+    out = P.detect(change_world["aoi"], _cand("a"), det)
+    rec = persist_detection(engine, change_world["store"], change_world["aoi"], out, settings=ON)
+    row = _q(engine, "SELECT synthetic, inputs, kind FROM cv_runs WHERE id = :i", i=rec.cv_run_id)[0]
+    assert row["synthetic"] is True and row["kind"] == "cv_detection"
+    ident = row["inputs"]["detector"]
+    assert ident["detector_kind"] == "onnx" and ident["model_sha256"] == m["model_sha256"]
+    assert ident["manifest"]["artifact_class"] == "synthetic_test" and ident["runtime"]["version"] == "1.32.0"
+    evs = _q(engine, "SELECT kind, limitations, analysis_run_id FROM evidence WHERE cv_run_id = :i", i=rec.cv_run_id)
+    assert evs and all(e["analysis_run_id"] is None for e in evs)
+    assert all(
+        "cv_synthetic_detector" in {lim["code"] for lim in e["limitations"]} for e in evs if e["kind"] != "cv_source_image"
+    )
+    steps = _q(
+        engine,
+        "SELECT pr.steps FROM processing_runs pr JOIN cv_runs c ON c.processing_run_id = pr.id WHERE c.id = :i",
+        i=rec.cv_run_id,
+    )[0]["steps"]
+    inf = next(s for s in steps if s["kind"] == "cv_inference")
+    assert inf["platform"]["onnxruntime"] == "1.32.0" and inf["detector"]["manifest"]["decoder_version"]
+    assert build_analyst_packet(engine, change_world["run_id"]) == change_world["packet_before"]

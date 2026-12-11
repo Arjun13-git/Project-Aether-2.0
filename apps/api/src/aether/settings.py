@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None  # provider-neutral; never logged, persisted or returned
     # VHR CV evidence layer (ADR-025). Off by default; Phase 1–3 never depend on it.
     cv_detection_enabled: bool = False
+    # Served CV model (cv.detector.v1 §2.2; Stage D). Server-controlled paths only, never request input. Both unset
+    # means no served model: the detector refuses with cv_model_unavailable. No production artifact exists yet.
+    cv_model_manifest_path: str | None = None
+    cv_model_path: str | None = None
 
     @field_validator("stac_collection")
     @classmethod

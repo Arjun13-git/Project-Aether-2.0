@@ -336,7 +336,8 @@ def provenance_steps(run: DetectionRun) -> list[dict[str, Any]]:
             "tiles_run": inf.tiles_run,
             "tiles_skipped": inf.tiles_skipped,
             "input_tensors_sha256": inf.input_tensors_sha256,
-        },
+        }
+        | ({"platform": _platform_tag()} if inf.identity.detector_kind == "onnx" else {}),
         {
             "kind": "cv_postprocess",
             "contract": V.POSTPROCESS_VERSION,
@@ -345,6 +346,12 @@ def provenance_steps(run: DetectionRun) -> list[dict[str, Any]]:
             "detections_sha256": run.detections_sha256,
         },
     ]
+
+
+def _platform_tag() -> dict[str, str]:
+    from aether.cv.onnx_detector import platform_tag  # imported lazily: only ONNX runs load onnxruntime
+
+    return platform_tag()
 
 
 def reported_boxes(detections: Sequence[Detection]) -> list[tuple[int, int, int, int]]:

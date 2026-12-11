@@ -156,7 +156,7 @@ def validate(ev: CvEvidence) -> None:
 
 def _model_lims(run: DetectionRun) -> list[str]:
     lims = ["cv_model_not_evaluated", "cv_score_uncalibrated", "cv_thresholds_untuned"]
-    if run.inference.identity.detector_kind == "fake":
+    if run.inference.identity.synthetic:  # Stage C fake detector or a Stage D synthetic_test ONNX model
         lims.append("cv_synthetic_detector")
     lims.extend(run.image.limitations)
     return lims
@@ -204,6 +204,9 @@ def source_evidence(request_key: str, run: DetectionRun) -> CvEvidence:
         "attribution": img.attribution,
         "licence_status_ref": "LICENSE-REGISTER §F NAIP" if not img.synthetic else "synthetic (no licence)",
     }
+    # source §8 catalogue facts for real sources (Stage D): stac_api, collection, candidate_item_ids and the licence
+    # metadata exactly as the catalogue supplied it. Absent for synthetic sources, so Stage C evidence is unchanged.
+    facts.update({k: list(v) if isinstance(v, tuple) else v for k, v in img.catalog})
     return CvEvidence(
         ev_id, "cv_source_image", facts, tuple(ms), _ordered(list(img.limitations)), {"type": "Polygon", "coordinates": [ring]}
     )
@@ -274,6 +277,9 @@ def detection_evidence(request_key: str, run: DetectionRun) -> list[CvEvidence]:
         "source_evidence_id": src.evidence_id,
         "contracts": dict(V.VERSIONS),
     }
+    if ident.manifest:  # ONNX detectors (Stage D): runtime and manifest identity travel with the evidence
+        facts["runtime"] = dict(ident.runtime)
+        facts["detector_manifest"] = dict(ident.manifest)
     out.append(
         CvEvidence(
             ev_id, "cv_detection_summary", facts, tuple(ms_l), lims_t, None, None, ("cv_detections_json", "cv_detections_gpkg")

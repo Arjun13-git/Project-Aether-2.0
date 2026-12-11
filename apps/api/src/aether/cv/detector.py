@@ -1,9 +1,9 @@
 """Detector interface, frozen vocabulary, tiling and the Stage C fake detector (``cv.detector.v1``).
 
 The interface is vendor-neutral. A detector receives one normalised 512 × 512 tile tensor and returns per-query
-records in tile pixels. Vendor decoding (e.g. RF-DETR sigmoid/argmax) belongs inside a real adapter (Stage D).
-Stage C ships only :class:`FakeDetector`. It is scripted, has no ML dependency, never reads pixel values, and
-its scores are not probabilities.
+records in tile pixels. Vendor decoding (sigmoid/argmax, detector §6) belongs inside a real adapter
+(``onnx_detector``, Stage D). :class:`FakeDetector` (Stage C) is scripted, has no ML dependency and never reads
+pixel values. No detector's scores are probabilities.
 """
 
 from __future__ import annotations
@@ -70,10 +70,21 @@ class DetectorIdentity:
     input_size: int = V.TILE_SIZE
     score_semantics: str = SCORE_SEMANTICS
     detector_contract: str = V.DETECTOR_VERSION
+    # ONNX detectors (Stage D): sorted (key, value) string pairs from the validated model manifest
+    # (``model_manifest.ModelManifest.identity_pairs``). Empty for the fake detector, and then omitted from
+    # ``as_dict`` so Stage C identities, request keys and hashes are unchanged.
+    manifest: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def synthetic(self) -> bool:
+        """True for the Stage C fake detector and for any ``synthetic_test`` ONNX model (never a real detector)."""
+        return self.detector_kind == "fake" or dict(self.manifest).get("artifact_class") == "synthetic_test"
 
     def validate(self) -> None:
         if self.detector_kind not in ("fake", "onnx"):
             raise CvRefused("cv_model_unavailable", f"unknown detector kind {self.detector_kind!r}")
+        if (self.detector_kind == "onnx") != bool(self.manifest):
+            raise CvRefused("cv_model_unavailable", "an ONNX detector requires a model manifest; the fake detector has none")
         if len(self.model_sha256) != 64 or any(c not in "0123456789abcdef" for c in self.model_sha256):
             raise CvRefused("cv_model_unavailable", "model_sha256 must be 64 lowercase hex characters")
         idx = [i for i, _ in self.class_index_map]
@@ -99,7 +110,7 @@ class DetectorIdentity:
             "input_size": self.input_size,
             "score_semantics": self.score_semantics,
             "runtime": dict(self.runtime),
-        }
+        } | ({"manifest": dict(self.manifest)} if self.manifest else {})
 
 
 @dataclass(frozen=True)
@@ -322,7 +333,8 @@ def identity_from_mapping(d: Mapping[str, object]) -> DetectorIdentity:
     """Rebuild an identity from its ``as_dict`` form (used when reloading persisted runs)."""
     cim = d["class_index_map"]
     rt = d["runtime"]
-    assert isinstance(cim, list) and isinstance(rt, dict)
+    mf = d.get("manifest", {})
+    assert isinstance(cim, list) and isinstance(rt, dict) and isinstance(mf, dict)
     return DetectorIdentity(
         detector_kind=str(d["detector_kind"]),
         model_id=str(d["model_id"]),
@@ -333,4 +345,5 @@ def identity_from_mapping(d: Mapping[str, object]) -> DetectorIdentity:
         input_size=int(d["input_size"]),  # type: ignore[call-overload]
         score_semantics=str(d["score_semantics"]),
         detector_contract=str(d["detector_contract"]),
+        manifest=tuple((str(k), str(v)) for k, v in sorted(mf.items())),
     )
