@@ -1,6 +1,6 @@
 # CV detector contract (`cv.detector.v1`)
 
-**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
+**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (ONNX Runtime boundary, test-generated synthetic model only; **no production model exists**) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
 
 This contract defines:
 - the model identity;
@@ -165,3 +165,28 @@ It applies no threshold. Everything else belongs to `cv.postprocess.v1`.
 - Added the fake detector and `cv_model_vocabulary_invalid`.
 - Added `input_tensors_sha256` to the inference provenance.
 - The RF-DETR-specific decoding in §6 is now scoped to the ONNX adapter.
+
+**2026-12-08, Stage D (infrastructure; additive, nothing relaxed).**
+- **Model manifest `cv.model_manifest.v1`** (`aether/cv/model_manifest.py`). It fixes the §2.2 fields as a strict schema: unknown or missing keys refuse the model. It also records:
+  - `artifact_class` (`synthetic_test` | `production`), `model_family`, `model_variant`, `weights_id`;
+  - `runtime` / `runtime_version` / `execution_provider` (must equal §4), `preprocessing_version`, `decoder_version`;
+  - input and output names, `num_queries`, `num_logits`.
+
+  A `production` manifest must also state `base_weights_sha256`, `training_dataset_sha256`, `training_config_sha256`, `training_seed` and `export_toolchain`. No production manifest exists.
+- **Synthetic test models.** A `synthetic_test` model must be identified as `synthetic-test` and may never name RF-DETR. It cannot be served: the serving loader accepts `production` only, so it refuses with `cv_model_unavailable` today. Its evidence carries `cv_synthetic_detector`.
+- **Identity (§2.2a).** `DetectorIdentity` gains an optional `manifest` (sorted string pairs, including the manifest sha256). It is serialised only when present, so the fake detector's identity, the Stage C request keys and the CV-E2 hashes are unchanged.
+- **Implemented identifiers.**
+  - §5 tensor: `cv.preprocess.rgb8_div255_imagenet_nchw512.v1`.
+  - §6 decoding: `cv.decode.cxcywh_sigmoid_argmax.v1`.
+  - **Both are PROVISIONAL for RF-DETR.** They implement this contract as written, but have not been verified against an RF-DETR export. Stage E must confirm them (§5 item 4); any difference is a `cv.detector` version bump.
+- **§4 runtime.**
+  - `onnxruntime==1.32.0` is now locked; its bundled LICENSE is MIT, verified 2026-12-08.
+  - The session receives `providers=["CPUExecutionProvider"]` only, and its providers are asserted after creation; the installed wheel also offers `AzureExecutionProvider`, which is never used.
+  - The session options are as in §4. The installed ORT version must equal the pin.
+- **§8 mapping.**
+  - A missing artifact, a sha256 mismatch, a manifest deviation or an I/O signature mismatch gives `cv_model_unavailable`.
+  - A session-creation error (including a corrupted model whose hash matches, or a model with external data, which cannot load from verified bytes) gives `cv_inference_failed`.
+  - An inference exception, or an output whose structure differs from the manifest, gives `cv_inference_failed` for the whole run.
+- **Non-finite values.** Non-finite values inside a structurally valid output are not an adapter failure. They pass to `cv.postprocess.v1` step 0, which drops and counts them (`non_finite`), as before.
+- **Verified bytes only.** The model is hashed from the bytes read once, and the session is built from those same bytes. Model paths come only from server settings (`cv_model_manifest_path`, `cv_model_path`); the manifest contains no path.
+- **§9 provenance.** The `cv_inference` step records a platform tag for ONNX runs.

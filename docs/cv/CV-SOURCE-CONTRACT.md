@@ -1,6 +1,6 @@
 # CV source contract (`cv.source.v1`)
 
-**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only) · **Governing ADR:** ADR-025 (Accepted 2026-12-05) (VHR CV evidence layer) · **Feature flag:** `cv.detection` (off by default)
+**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (NAIP adapter implemented and tested offline; **no real NAIP pixel read performed**) · **Governing ADR:** ADR-025 (Accepted 2026-12-05) (VHR CV evidence layer) · **Feature flag:** `cv.detection` (off by default)
 
 This contract defines which imagery may reach the detector, how it is selected and read, and what is recorded about it. An implementation must not choose any value this document fixes. Changing any value is a version bump (`cv.source.v2`).
 
@@ -113,3 +113,20 @@ A failed outcome produces no detection evidence. It produces a `cv_source_image`
 - Made the check order explicit, and added a footprint check as the Stage C stand-in for the single-item rule.
 - Synthetic windows are not stored.
 - Defined `window_identity`.
+
+**2026-12-08, Stage D (adapter; additive, nothing relaxed).**
+- **§3 allow-list host recorded.** `naipeuwest.blob.core.windows.net`, observed in a live Planetary Computer STAC response (collection `naip`, metadata only).
+  - Allowed: scheme `https`, exactly that host, no port, user info, query or fragment, path under `/naip/` ending `.tif`, no `..` or `//` segments.
+  - Anything else gives `cv_href_not_allowed` before GDAL is called.
+- **Licence recorded as supplied.** The `naip` collection's `license` (observed: `"proprietary"`, no licence link), its licence links and its licensor providers (observed: "USDA Farm Service Agency") are recorded verbatim in `cv_source_search` and in `cv_source_image` facts (`licence_as_supplied`). No licence is assumed or rewritten. A collection record without a licence field fails with `cv_read_failed`.
+- **S-L4 / S-L5.** Reads use an anonymous SAS token from the fixed token endpoint. The token is passed to GDAL only as the `AZURE_STORAGE_SAS_TOKEN` configuration option on a `/vsiaz/naip/<key>` path, so it never forms part of a URL, error, log line, provenance or evidence (tested).
+- **§4 checks.** The header facts (CRS, transform, dtype, band count, nodata) come from the COG itself.
+  - An item `proj:code` / `proj:epsg` that disagrees with the COG CRS, or a COG without an EPSG CRS, gives `cv_crs_unsupported`.
+  - An item `naip:year` (a string in Planetary Computer) that differs from the requested year gives `cv_acquisition_date_invalid`.
+  - Only the admitted window is read (bands 1–3, whole pixels, no resampling).
+- **§7 outcomes.**
+  - `cv_no_item`, `cv_asset_missing`, `cv_href_not_allowed` and `cv_read_failed` are now registered codes.
+  - A malformed catalogue response gives `cv_read_failed`; a non-`naip` item gives `cv_source_not_allowed`.
+  - Transport failures get at most 3 attempts with the C1 back-off (1 s, 2 s).
+- **§5 storage.** Storing real windows as content-addressed artifacts needs an additive artifact kind and is **not built in Stage D**. Until it exists, persisting a non-synthetic run is refused (`cv_source_not_allowed`), so no real-source evidence can exist without its window artifact.
+- **S-L1.** Evidence is recorded in the licence register (FSA Notice AP-26 and the USDA data.gov record), but owner confirmation is pending. No real NAIP pixel has been read; all adapter tests use tiny synthetic GeoTIFFs written at test time.

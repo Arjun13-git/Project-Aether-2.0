@@ -42,6 +42,8 @@ uv run python -m aether.jobs.worker   # worker (separate terminal)
 | `AETHER_BIND_HOST` | `127.0.0.1` | Loopback only |
 | `AETHER_LOG_LEVEL` | `INFO` | Logs STAC searches, exclusions, reads, stages, timings; no arrays, no secrets |
 | `AETHER_TEST_DATABASE_URL` | — | Enables the integration tests (the DB is dropped and re-migrated) |
+| `AETHER_CV_DETECTION_ENABLED` | `false` | VHR CV evidence layer (ADR-025). Engineering infrastructure only; see `docs/cv/STAGE-D.md` |
+| `AETHER_CV_MODEL_MANIFEST_PATH`, `AETHER_CV_MODEL_PATH` | unset | Served CV model: local paths, sha256-verified against the manifest; `production` manifests only. **No production model exists yet**, so the served detector refuses (`cv_model_unavailable`) |
 
 ## 3. Web
 

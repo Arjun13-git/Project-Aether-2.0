@@ -115,3 +115,7 @@ Both are fixed before the test split is evaluated. These thresholds remain "sele
 - CV-E1 registration scope is extended for `cv.register.v2`.
 - New CV-E4 step 3 (registration-gate evaluation) records that the post-shift agreement threshold 1/2 is untuned and synthetic-only. Later steps are renumbered.
 - No implemented behaviour, artifact or identifier changes.
+
+**2026-12-08, Stage D (CV-E2 Stage D executed; no change to any rule).**
+- The CV-E2 Stage D run uses a tiny synthetic ONNX model generated at test time. It runs on the pinned CPU-only ONNX Runtime and is byte-identical across 3 fresh processes and 2 in-process runs (`tests/unit/test_cv_onnx_determinism.py`; one platform and library build only).
+- The synthetic model is not a detector. CV-E4 has **not started**: no project-owned labels, trained model or production artifact exist.
