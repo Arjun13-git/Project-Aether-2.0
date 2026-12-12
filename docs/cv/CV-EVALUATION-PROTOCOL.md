@@ -6,7 +6,7 @@
 
 - **Before an accepted CV-E4 record exists for a given `model_sha256`,** every CV output is engineering and model evidence only. It carries `cv_model_not_evaluated`. No UI, report or analyst text may state or imply how well the detector performs.
 - **After CV-E4,** the only quality statements allowed are the measured numbers. Each is stated with its dataset version, split, class, threshold, IoU criterion and model identity. Results never generalise beyond the evaluated GSD, region and years (`cv_evaluation_scope`).
-- No accuracy target is set here, because no requirement justifies one. If the owner wants an acceptance threshold, it must be recorded with a date in this file **before** the test split is first evaluated. A threshold set afterwards is invalid.
+- No accuracy target is set here, because no requirement justifies one. **Owner decision 2026-12-12:** CV-E4 is an objective measurement and reporting gate with no pass/fail threshold; the measured metrics are reported as they are. If the owner wants an acceptance threshold, it must be recorded with a date in this file **before** the test split is first evaluated. A threshold set afterwards is invalid.
 
 ## 1. CV-E1: contract and unit conformance (synthetic only; CI)
 
@@ -127,6 +127,34 @@ A baseline is reported next to the CV-E4 result only when it is a valid comparis
 
 No other baseline is defined. Adding one (for example a non-learned method, or a model fine-tuned under a different configuration) needs a dated entry here before the test split is first evaluated.
 
+### 5.2 AOI edge: which labelled buildings are scored (determined by `cv.postprocess.v1` step 6)
+
+A labelled building is **in scope** exactly when the production postprocess could report a detection centred on it:
+- its box-centre pixel, computed as in postprocess step 6 (`(floor(cx_q / 100), floor(cy_q / 100))`, clamped to the window), lies in the step-6 mask;
+- that mask is the *inspected* mask: inspectable (valid and pixel centre inside the AOI, `cv.source.v1` §5) **and** inside a tile that ran (detector §5 skip rule). Step 6 states it covers "nodata, padding, outside the AOI, and lying in a skipped tile".
+
+An out-of-scope building is treated like an `ignore` box: a detection matching it at IoU ≥ 0.5 is neither a hit nor a false positive. Neither labels nor detections are clipped to the AOI; detections are clipped only to the window (step 1), and labels cover the visible part inside the window (annotation spec §1). A building straddling the AOI boundary with an in-scope centre is scored with its whole box.
+
+Known consequence, accepted with the rule: a building whose labelled centre is in scope but whose detection's centre falls outside the mask is a miss, because production cannot report that detection.
+
+### 5.3 Registration gate evaluation (§5 step 3): frozen definitions (owner decision 2026-12-12)
+
+Distances are computed exactly as `cv.match.v2` handles them. D_est (the registration's `displacement_m`) and D_true (the independently established truth) are each rounded to whole millimetres per component with `round`, as `cv.match.v2` §3.4 quantises the registered translation. Let `e` = |D_est − D_true|² in integer mm² and `d` = `d_registered_mm` = 3000.
+
+| Quantity | Definition |
+|---|---|
+| False pass | status `registered` **and** `e ≥ d²` (the owner's frozen ≥) |
+| `false_pass_rate` | false passes / `registered` cases. The reliability of a `registered` declaration |
+| Correctly aligned | an estimate exists **and** `e ≤ d²`, the `cv.match.v2` §4 tolerance with its boundary included |
+| False abort | correctly aligned **and** status `failed` or `unassessable` |
+| `false_abort_rate` | false aborts / correctly aligned cases |
+
+- **Zero denominator:** the rate is `null`, never 0.
+- **Counts:** every result reports `false_pass_n`, `false_pass_denominator_n`, `false_abort_n`, `false_abort_denominator_n`, `registered_n`, `no_estimate_n` and the reason counts, overall and per stratum. No rounding is applied to rates.
+- **No estimate:** a case without D_est (an early `unassessable`: valid fraction, no texture, estimator error) cannot be judged aligned or not. It is counted in `no_estimate_n` and lies in neither denominator.
+- **Boundary:** a `registered` case whose residual is exactly `d` is a false pass (≥) and also correctly aligned (≤). It cannot be a false abort, so no rate double-counts. This follows from the two frozen boundaries and is pinned by a test.
+- **Gate unchanged:** `cv.register.v2` and `cv.match.v2` are untouched. These are evaluation definitions only.
+
 ## 6. Threshold replacement
 
 The untuned `τ_det = 0.50` and `τ_floor = 0.25` are replaced only by:
@@ -165,3 +193,10 @@ Both are fixed before the test split is evaluated. These thresholds remain "sele
 - **Records.** `cv.eval_freeze.v2` and `cv.eval_result.v2` add `eval_version`, `eval_candidate_floor_q`, runtime, preprocessing version, decoder version and detector contract; the result adds `score_domain`.
 - **Unchanged.** CV-E1–E3, §4 datasets, the τ_det selection rule and grid, IoU 0.5, greedy matching, 101-point AP, the bootstrap (blocks, 1,000, seed 0), §6 threshold replacement, and the claim policy. No `cv.postprocess` threshold changed.
 - **Still open for owner confirmation before the test split is first evaluated:** the *AOI edge* reading (a building whose box centre is not inspectable is treated like `ignore`) and the *registration false pass* reading, both as in the 2026-12-11 entry. The *AP floor* reading is resolved by §5.0.
+
+**2026-12-12, owner decisions and two readings resolved (no version change; CV-E4 NOT STARTED).**
+- **Acceptance threshold:** none (§0). CV-E4 reports metrics; any future threshold needs a documented rationale and must be recorded here before the test split is first evaluated.
+- **AOI edge (§5.2):** resolved as determined by postprocess step 6, which the 2026-12-11 reading already cited. **Implementation defect fixed:** `evaluate._truth` scoped labels with the source *inspectable* mask, omitting the step-6 skipped-tile condition; it now uses the step-6 inspected mask and centre formula, and each test tile checks that the evaluation and production masks are identical. No evaluation had ever run, so no result changes.
+- **Registration false pass (§5.3):** the predicate is resolved from `cv.match.v2`; the rate denominators and "correctly aligned" remain **undefined** and need an owner decision.
+
+**2026-12-12 (later), registration evaluation frozen (no version change; CV-E4 NOT STARTED).** §5.3 now fixes the false-pass and false-abort events, their denominators, null rates on empty denominators, the integer-mm boundary semantics and the reported counts. The "rate denominators NOT DEFINED" status in the entry above is superseded. These are evaluation definitions under `cv.eval.v2`. No registration was ever evaluated, so no result changes, and no algorithm, threshold or other contract changed. No version bump: the protocol's versioning rule (I-17) applies to changes in implemented behaviour or thresholds, and no evaluated quantity existed before.

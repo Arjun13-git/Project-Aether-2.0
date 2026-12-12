@@ -87,13 +87,40 @@ The GeoPackages, synthetic `model_sha256` (`7d8d8b81…d35d`) and input tensors 
 
 Fusion evidence from a synthetic ONNX test model lacked `cv_synthetic_detector` (Stage D). It is now marked. Stage C hashes are unchanged; in the Stage D CV-E2 table only the evidence bundle hash changes.
 
+## Real-data pass, 2026-12-12: stopped at E0
+
+**S-L1 is unresolved, so no real NAIP pixel was fetched, stored, labelled or evaluated.** No licence admission record was created.
+
+Evidence sought on 2026-12-12 (automated fetch; none of it amounts to an admission):
+
+| Source | Result |
+|---|---|
+| Planetary Computer terms (`/terms`, `/terms-of-use`), NAIP dataset page | JavaScript shell only; no terms text retrievable |
+| `github.com/microsoft/PlanetaryComputer` LICENSE | MIT, covers "the Software" only; says nothing about data |
+| PC STAC `collections/naip` | `"license": "proprietary"`, no licence link; USDA FSA listed as producer and licensor. Not read as permission or as prohibition |
+| FSA NAIP page, FSA policies page | Timed out (twice each) |
+| usda.gov policies | HTTP 403 |
+| data.gov NAIP record (USGS-published) | No licence or rights field; "Access Level: public". Secondary, not a licence |
+
+What S-L1 still needs is a person who can read these pages in a browser:
+- the primary FSA public-domain and credit statement (and whether FSA Notice AP-26 / the NAIP information sheet applies);
+- the Planetary Computer terms for the STAC and SAS-token access path;
+- an owner decision recorded in `licence_admission.json` in the dataset root.
+
+That decision must cover local processing, annotation, training, derived weights, redistribution of derived outputs, attribution and any restrictions.
+
+**Tooling repaired before any real label is accepted** (E1 requirement):
+- `cv.annotation.v2`: per-pass UTC start and completion times; adjudicator identity, decision time, category and reason; originals preserved; v1 refused.
+- `cv.dataset_manifest.v2`: per-row GSD, window bounds, annotation version, completion times, adjudication provenance, hard-negative count; the S-L1 record sha256.
+- `dataset_audit` (`cv.dataset_audit.v1`, CLI `audit`): the E3 report. It describes only: it neither balances nor drops data, and it lists only the structural gaps under which a protocol metric would be undefined. Size adequacy stays an owner judgement, because the protocol sets no minimum.
+
 ## Decisions needed from the owner
 
 1. **S-L1:** do FSA Notice AP-26 and the data.gov record suffice?
 2. **Planetary Computer terms of use.** The licence register requires a review before the first real read. The page could not be read automatically.
 3. ~~`cv.detector.v2`~~ implemented 2026-12-12 (above). Review it before training.
-4. **Evaluation readings.** AP floor and COCO baseline resolved in `cv.eval.v2`. Still open: the AOI-edge and registration-false-pass readings (CV-EVALUATION-PROTOCOL, 2026-12-11).
-5. **Approve `CV-ANNOTATION-SPEC.md`.** Set an acceptance threshold now if one is wanted; it is invalid after the first test evaluation. Two points are open in the spec (§6): adjudicator identity is not recorded, and dates are day-precision only.
+4. ~~Evaluation definitions~~ frozen 2026-12-12. AOI-edge scope (CV-EVALUATION-PROTOCOL §5.2, from postprocess step 6), registration false-pass and false-abort definitions and denominators (§5.3), AP floor and COCO baseline (`cv.eval.v2`). No acceptance threshold: CV-E4 is a reporting gate.
+5. ~~Annotation rules~~ frozen 2026-12-12 (CV-ANNOTATION-SPEC §0 and §7), including the third-person adjudicator. Inter-annotator agreement is reported with no minimum.
 6. **GPU training.** The lock holds CPU builds only. CUDA builds bring NVIDIA-licensed packages that need review first. Project policy is a rented GPU; the local card has 4 GB.
 
 ## Not built
