@@ -58,14 +58,26 @@ def test_final_boxes_are_the_reviewers_plus_adjudicated_keeps() -> None:
     extra, missed = [20000, 20000, 22000, 22000], [1000, 1000, 3000, 3000]
     d["first_pass"]["objects"] = [F.obj(F.BOXES[0]), F.obj(extra)]
     d["review"]["objects"] = [F.obj(moved), F.obj(missed)]
-    d["adjudication"] = [
-        {"pass": "first_pass", "index": 1, "decision": "drop", "reason": "shadow"},
-        {"pass": "review", "index": 1, "decision": "keep", "reason": "roof visible"},
-    ]
+    d["adjudication"] = _adj(
+        {"pass": "first_pass", "index": 1, "decision": "drop", "category": "occluded_or_shadowed", "reason": "shadow"},
+        {"pass": "review", "index": 1, "decision": "keep", "category": "missed_by_one_annotator", "reason": "roof visible"},
+    )
     lab = _parse(d)
     assert lab.final == (tuple(missed), tuple(moved)) and lab.agreed == 1
+    # both original passes are preserved untouched; the adjudication is recorded with who, when and why
+    assert lab.first == (tuple(F.BOXES[0]), tuple(extra)) and lab.review == (tuple(moved), tuple(missed))
+    assert (lab.adjudicator, lab.adjudicated_at) == ("ann-03", "2026-01-03T10:00:00Z")
+    assert lab.decisions == (
+        ("first_pass", 1, "drop", "occluded_or_shadowed"),
+        ("review", 1, "keep", "missed_by_one_annotator"),
+    )
+    assert (lab.first_completed_at, lab.review_completed_at) == ("2026-01-01T09:40:00Z", "2026-01-02T13:30:00Z")
     assert agreement([lab])["f1"] == pytest.approx(2 / 4)
     assert agreement([])["f1"] is None  # undefined, never 0 or 1
+
+
+def _adj(*decisions: dict[str, Any], by: str = "ann-03", at: str = "2026-01-03T10:00:00Z") -> dict[str, Any]:
+    return {"adjudicator": by, "decided_at": at, "decisions": list(decisions)}
 
 
 def _set(path: str, value: Any) -> Any:
@@ -83,11 +95,14 @@ def _set(path: str, value: Any) -> Any:
     [
         (_set("method", "model_assisted"), "label_not_manual"),
         (_set("annotation_version", "cv.annotation.v0"), "label_malformed"),
+        (_set("annotation_version", "cv.annotation.v1"), "annotation_version_retired"),
         (_set("item_id", "synthetic:other"), "label_image_mismatch"),
         (_set("review.annotator", "ann-01"), "reviewer_not_independent"),
         (_set("review.annotator", "Jane Doe"), "annotator_invalid"),
-        (_set("review.date", "2025-12-31"), "annotation_date_invalid"),
-        (_set("review.date", "soon"), "annotation_date_invalid"),
+        (_set("review.completed_at", "2026-01-02T13:59:00+01:00"), "annotation_time_invalid"),  # before it started
+        (_set("review.started_at", "soon"), "annotation_time_invalid"),
+        (_set("review.started_at", "2026-01-02T14:00:00"), "annotation_time_invalid"),  # no UTC offset
+        (_set("first_pass.date", "2026-01-01"), "label_malformed"),  # the v1 field is not accepted
         (_set("review.objects", []), "adjudication_incomplete"),
         (_set("review.objects", [F.obj([0, 0, float("nan"), 10])]), "box_malformed"),
         (_set("review.objects", [F.obj([5, 5, 5, 10])]), "box_degenerate"),
@@ -97,7 +112,11 @@ def _set(path: str, value: Any) -> Any:
         (_set("review.objects", [{"class": "solar_array", "box_q": [0, 0, 9, 9]}]), "class_invalid"),
         (_set("review.objects", [{"class": "confuser", "category": "truck", "box_q": [0, 0, 9, 9]}]), "class_invalid"),
         (_set("review.objects", [F.obj([i, i, i + 1, i + 1]) for i in range(5001)]), "annotation_count_invalid"),
-        (_set("adjudication", [{"pass": "review", "index": 0, "decision": "keep", "reason": "x"}]), "adjudication_invalid"),
+        (
+            _set("adjudication", _adj({"pass": "review", "index": 0, "decision": "keep", "category": "other", "reason": "x"})),
+            "adjudication_invalid",
+        ),
+        (_set("adjudication", []), "label_malformed"),
     ],
 )
 def test_bad_labels_are_refused_not_repaired(change: Any, code: str) -> None:
@@ -109,8 +128,33 @@ def test_bad_labels_are_refused_not_repaired(change: Any, code: str) -> None:
 def test_undecided_adjudication_is_refused() -> None:
     d = F.label(IM)
     d["review"]["objects"].pop()
-    d["adjudication"] = [{"pass": "first_pass", "index": 2, "decision": "UNDECIDED", "reason": ""}]
-    assert _code(_parse, d) == "adjudication_invalid"
+    ok = {"pass": "first_pass", "index": 2, "decision": "keep", "category": "box_extent", "reason": "small shed, visible roof"}
+    assert _parse(d | {"adjudication": _adj(ok)}).adjudicator == "ann-03"
+    for bad in (
+        _adj(ok | {"decision": "UNDECIDED"}),
+        _adj(ok | {"category": "UNDECIDED"}),
+        _adj(ok | {"category": "looks_fine"}),
+        _adj(ok | {"reason": " "}),
+        _adj(ok, by="UNASSIGNED"),
+        _adj(ok, at="UNDECIDED"),
+        {"adjudicator": "ann-03", "decided_at": "2026-01-03T10:00:00Z", "decisions": []},
+    ):
+        assert _code(_parse, d | {"adjudication": bad}) in {
+            "adjudication_invalid",
+            "annotator_invalid",
+            "annotation_time_invalid",
+        }
+    assert _code(_parse, d | {"adjudication": None}) == "adjudication_incomplete"
+    # decided before both passes were complete
+    assert _code(_parse, d | {"adjudication": _adj(ok, at="2026-01-02T13:00:00Z")}) == "annotation_time_invalid"
+
+
+@pytest.mark.parametrize("who", ["ann-01", "ann-02"])
+def test_the_adjudicator_must_be_a_third_person(who: str) -> None:
+    d = F.label(IM)
+    d["review"]["objects"].pop()
+    ok = {"pass": "first_pass", "index": 2, "decision": "keep", "category": "box_extent", "reason": "visible roof"}
+    assert _code(_parse, d | {"adjudication": _adj(ok, by=who)}) == "adjudicator_not_independent"
 
 
 # --- dataset ------------------------------------------------------------------------------------------------
@@ -136,6 +180,47 @@ def test_manifest_is_reproducible_and_independent_of_listing_order(root: Path) -
     assert m["split_counts"] == {"train": 2, "val": 1, "test": 2, "test_hard_negative": 1}
     assert {r["buildings_ignored"] for r in m["tiles"]} == {1} and ds.held_out_years == (2022,)
     assert all(len(r["label_sha256"]) == 64 and r["annotator"] != r["reviewer"] for r in m["tiles"])
+
+
+def test_manifest_rows_carry_geometry_and_annotation_provenance(root: Path) -> None:
+    m = D.build_manifest(root).manifest
+    assert m["manifest_version"] == "cv.dataset_manifest.v2" and m["licence_admission_sha256"] is None  # synthetic
+    for r in m["tiles"]:
+        assert r["annotation_version"] == "cv.annotation.v2" and len(r["gsd_m"]) == 2
+        minx, miny, maxx, maxy = r["window_bounds"]
+        assert maxx - minx == pytest.approx(r["width"] * r["gsd_m"][0]) and maxy - miny == pytest.approx(
+            r["height"] * r["gsd_m"][1]
+        )
+        assert r["first_pass_completed_at"].endswith("Z") and r["review_completed_at"].endswith("Z")
+        for k in ("source", "item_id", "acquisition", "crs_epsg", "transform", "window_sha256", "label_sha256"):
+            assert r[k], k
+        assert (r["adjudicator"], r["disagreements"]) == (None, 0)  # the fixture passes agree
+
+
+def test_audit_describes_the_dataset_without_changing_it(root: Path) -> None:
+    ds = D.build_manifest(root)
+    a = D.dataset_audit(ds)
+    assert a == D.dataset_audit(D.build_manifest(root)) and json.loads(json.dumps(a)) == a
+    assert a["dataset_version"] == ds.version and a["synthetic"] is True
+    assert a["total"]["windows"] == 6 and {s: v["windows"] for s, v in a["by_split"].items()} == {
+        "train": 2,
+        "val": 1,
+        "test": 2,
+        "test_hard_negative": 1,
+    }
+    assert a["total"]["buildings"] == 18 and a["total"]["buildings_ignored_lt_4m"] == 6
+    assert a["confusers_by_category"] == {"parking_lot": 1} and a["held_out_years"] == [2022]
+    assert a["annotators"] == ["ann-01", "ann-02"] and a["adjudicators"] == []
+    assert a["cv_e4_structural"] == {"ready": True, "reasons": []}
+    assert "owner" in a["size_adequacy"]
+
+
+def test_audit_reports_structural_gaps(tmp_path: Path) -> None:
+    ims = F.build_root(tmp_path)
+    val = ims[[p[0] for p in F.PLAN].index("val")]
+    F.write_label(tmp_path, F.label(val, boxes=()))  # a val split without any building: recall is undefined
+    reasons = D.dataset_audit(D.build_manifest(tmp_path))["cv_e4_structural"]
+    assert reasons == {"ready": False, "reasons": ["split val has no building, so recall is undefined"]}
 
 
 def test_changing_a_label_changes_the_dataset_version(root: Path) -> None:
@@ -418,14 +503,16 @@ def test_cli_import_leaves_disagreements_for_people(tmp_path: Path) -> None:
     (tmp_path / "a.json").write_text(json.dumps(coco(F.BOXES)))
     (tmp_path / "b.json").write_text(json.dumps(coco(F.BOXES[:1])))
     files = ["--first", str(tmp_path / "a.json"), "--review", str(tmp_path / "b.json")]
-    who = ["--first-by", "ann-01", "--first-date", "2026-01-01", "--review-by", "ann-02", "--review-date", "2026-01-02"]
+    who = ["--first-by", "ann-01", "--first-started", "2026-01-01T09:00:00Z", "--first-completed", "2026-01-01T10:00:00Z"]
+    who += ["--review-by", "ann-02", "--review-started", "2026-01-02T09:00:00Z", "--review-completed", "2026-01-02T10:00:00Z"]
     r = _cli("import-coco", "--root", str(tmp_path), *files, *who)
     assert r.returncode == 0, r.stderr
-    assert _errors(tmp_path) >= {"adjudication_invalid"}  # UNDECIDED is never accepted
+    assert _errors(tmp_path) & {"annotator_invalid", "adjudication_invalid"}  # UNASSIGNED / UNDECIDED never accepted
     for p in (tmp_path / "labels").glob("*.json"):
         d = json.loads(p.read_text())
-        assert [e["decision"] for e in d["adjudication"]] == ["UNDECIDED"]
-        d["adjudication"][0] |= {"decision": "keep", "reason": "test"}
+        assert [e["decision"] for e in d["adjudication"]["decisions"]] == ["UNDECIDED"]
+        assert d["adjudication"]["adjudicator"] == "UNASSIGNED"
+        d["adjudication"] = _adj(d["adjudication"]["decisions"][0] | {"decision": "keep", "category": "other", "reason": "test"})
         p.write_text(json.dumps(d))
     assert _cli("build", "--root", str(tmp_path)).returncode == 0
     assert (tmp_path / "cv_dataset_manifest.json").is_file()

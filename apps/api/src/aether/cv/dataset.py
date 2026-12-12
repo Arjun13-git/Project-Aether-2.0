@@ -4,7 +4,7 @@ Layout (always **outside** the repository; ADR-023)::
 
     root/tiles.json                  the tile list (one record per admitted window)
     root/images/{window_sha256}.npy  uint8 (3, H, W), exactly the admitted window
-    root/labels/{window_sha256}.json ``cv.annotation.v1``
+    root/labels/{window_sha256}.json ``cv.annotation.v2``
     root/licence_admission.json      owner decision on NAIP (required for any ``usda_naip`` tile)
 
 ``build_manifest`` re-admits every stored window through the unchanged ``cv.source.v1`` checks, parses every label and
@@ -33,7 +33,7 @@ from aether.cv.canonical import canonical_bytes, sha256_hex
 from aether.cv.errors import CvRefused
 from aether.cv.source import SourceCandidate, SourceImage, admit_source
 
-DATASET_MANIFEST_VERSION: Final = "cv.dataset_manifest.v1"
+DATASET_MANIFEST_VERSION: Final = "cv.dataset_manifest.v2"  # v2 (2026-12-12): per-row GSD, bounds, adjudication
 SPLITS: Final = ("train", "val", "test", "test_hard_negative")
 TEST_SPLITS: Final = ("test", "test_hard_negative")
 BLOCK_M: Final = 2000  # cv.eval.v2 §4: 2 km × 2 km blocks
@@ -373,10 +373,18 @@ def build_manifest(root: Path) -> Dataset:
             **{k: t.record[k] for k in sorted(_TILE_KEYS)},
             "block_id": t.block.id,
             "label_sha256": t.label.label_sha256,
+            "annotation_version": ANNOTATION_VERSION,
+            "gsd_m": [t.image.gsd_x, t.image.gsd_y],
+            "window_bounds": list(window_bounds(t.image)),
             "annotator": t.label.annotator,
             "reviewer": t.label.reviewer,
-            "first_pass_date": t.label.first_date,
-            "review_date": t.label.review_date,
+            "first_pass_completed_at": t.label.first_completed_at,
+            "review_completed_at": t.label.review_completed_at,
+            "adjudicator": t.label.adjudicator,
+            "adjudicated_at": t.label.adjudicated_at,
+            "disagreements": len(t.label.decisions),
+            "adjudication_decisions": [list(x) for x in t.label.decisions],
+            "hard_negative_regions": len(t.label.confusers),
             "buildings": len(t.label.final),
             "buildings_ignored": sum(is_ignored(b, t.image.gsd_x, t.image.gsd_y) for b in t.label.final),
         }
@@ -388,9 +396,76 @@ def build_manifest(root: Path) -> Dataset:
         "eval_protocol": V.EVAL_VERSION,
         "class_vocabulary": [CLASS],
         "imagery_source": source,
-        "licence_admission": require_licence_admission(root) if source == "usda_naip" else None,
+        "licence_admission": (lic := require_licence_admission(root) if source == "usda_naip" else None),
+        "licence_admission_sha256": None if lic is None else sha256_hex(canonical_bytes(lic)),
         "annotator_agreement": agreement([t.label for t in tiles]),
         "split_counts": {s: sum(t.split == s for t in tiles) for s in SPLITS},
         "tiles": rows,
     }
     return Dataset(tuple(tiles), manifest)
+
+
+def window_bounds(image: SourceImage) -> tuple[float, float, float, float]:
+    """(minx, miny, maxx, maxy) of the window in its native CRS (north-up transform, admitted by cv.source.v1)."""
+    a, _, c, _, e, f = image.transform
+    return (c, f + e * image.height, c + a * image.width, f)
+
+
+# --- E3: data-quality audit before training -------------------------------------------------------------------
+
+
+def dataset_audit(ds: Dataset) -> dict[str, Any]:
+    """Descriptive counts of a built dataset, and the structural conditions without which CV-E4 is undefined.
+
+    It describes; it balances, drops or repairs nothing. Whether the data are *enough* is not decided here: the
+    protocol sets no minimum size, so adequacy is an owner judgement recorded before training. ``cv_e4_structural``
+    lists only conditions under which a protocol metric would be undefined (empty split, no held-out year, no
+    building to recall)."""
+    by_split = {s: ds.of(s) for s in SPLITS}
+
+    def per(ts: Sequence[Tile]) -> dict[str, Any]:
+        ign = sum(is_ignored(b, t.image.gsd_x, t.image.gsd_y) for t in ts for b in t.label.final)
+        return {
+            "windows": len(ts),
+            "blocks": len({t.block.id for t in ts}),
+            "years": sorted({t.year for t in ts}),
+            "buildings": sum(len(t.label.final) for t in ts),
+            "buildings_ignored_lt_4m": ign,
+            "empty_windows": sum(1 for t in ts if not t.label.final),
+            "hard_negative_regions": sum(len(t.label.confusers) for t in ts),
+            "disagreements": sum(len(t.label.decisions) for t in ts),
+            "adjudicated_windows": sum(1 for t in ts if t.label.adjudicator is not None),
+        }
+
+    tiles = ds.tiles
+    decisions = Counter(f"{d[2]}:{d[3]}" for t in tiles for d in t.label.decisions)
+    reasons: list[str] = []
+    for s in SPLITS:
+        if not by_split[s]:
+            reasons.append(f"split {s} is empty")
+    for s in ("val", "test"):
+        if by_split[s] and not any(t.label.final for t in by_split[s]):
+            reasons.append(f"split {s} has no building, so recall is undefined")
+    if not ds.held_out_years:
+        reasons.append("no test year is absent from train/val (held-out-year metrics undefined)")
+    return {
+        "audit_version": "cv.dataset_audit.v1",
+        "dataset_version": ds.version,
+        "imagery_source": ds.manifest["imagery_source"],
+        "synthetic": ds.synthetic,
+        "total": per(tiles),
+        "by_split": {s: per(v) for s, v in by_split.items()},
+        "held_out_years": list(ds.held_out_years),
+        "class_distribution": {CLASS: sum(len(t.label.final) for t in tiles)},
+        "confusers_by_category": dict(sorted(Counter(c for t in tiles for c, _ in t.label.confusers).items())),
+        "annotator_agreement": dict(ds.manifest["annotator_agreement"]),
+        "adjudication_decisions": dict(sorted(decisions.items())),
+        "annotators": sorted({p for t in tiles for p in (t.label.annotator, t.label.reviewer)}),
+        "adjudicators": sorted({t.label.adjudicator for t in tiles if t.label.adjudicator}),
+        "image_sizes_px": dict(sorted(Counter(f"{t.image.width}x{t.image.height}" for t in tiles).items())),
+        "gsd_m": dict(sorted(Counter(f"{t.image.gsd_x:g}x{t.image.gsd_y:g}" for t in tiles).items())),
+        "crs_epsg": dict(sorted(Counter(str(t.image.crs_epsg) for t in tiles).items())),
+        "items": len({t.image.item_id for t in tiles}),
+        "cv_e4_structural": {"ready": not reasons, "reasons": reasons},
+        "size_adequacy": "owner judgement; the protocol sets no minimum",
+    }

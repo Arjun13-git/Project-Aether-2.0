@@ -7,6 +7,7 @@ Usage:  uv run --project apps/api python scripts/cv_dataset.py COMMAND --root /p
   import-coco  two people's COCO exports → label files; their disagreements are listed for adjudication
   check        run every quality and leakage check and print the report
   build        write cv_dataset_manifest.json (only if every check passes)
+  audit        E3 data-quality audit of a built dataset (descriptive; changes nothing)
   select       choose the threshold on val and write the freeze record
   test         evaluate the frozen model on the test split; every run is logged
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,13 @@ def _coco_objects(path: Path, sha: str) -> list[dict[str, Any]]:
     return out
 
 
+def _utc_arg(s: str) -> str:
+    t = datetime.fromisoformat(s)
+    if t.tzinfo is None:
+        raise argparse.ArgumentTypeError("a time needs a UTC offset, e.g. 2027-01-05T09:00:00Z")
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def import_coco(a: argparse.Namespace, root: Path) -> None:
     (root / "labels").mkdir(exist_ok=True)
     for t in _tiles(root):
@@ -110,10 +118,29 @@ def import_coco(a: argparse.Namespace, root: Path) -> None:
             "window_sha256": sha,
             "width": t["width"],
             "height": t["height"],
-            "first_pass": {"annotator": a.first_by, "date": a.first_date, "objects": first},
-            "review": {"annotator": a.review_by, "date": a.review_date, "objects": review},
-            # Left undecided on purpose: the label is refused until a person decides each one and says why.
-            "adjudication": [{"pass": p, "index": i, "decision": "UNDECIDED", "reason": ""} for p, i in todo],
+            "first_pass": {
+                "annotator": a.first_by,
+                "started_at": a.first_started,
+                "completed_at": a.first_completed,
+                "objects": first,
+            },
+            "review": {
+                "annotator": a.review_by,
+                "started_at": a.review_started,
+                "completed_at": a.review_completed,
+                "objects": review,
+            },
+            # Left undecided on purpose: the label is refused until a named person decides each one, says when,
+            # gives a category and a written reason.
+            "adjudication": None
+            if not todo
+            else {
+                "adjudicator": "UNASSIGNED",
+                "decided_at": "UNDECIDED",
+                "decisions": [
+                    {"pass": p, "index": i, "decision": "UNDECIDED", "category": "UNDECIDED", "reason": ""} for p, i in todo
+                ],
+            },
         }
         path.write_text(json.dumps(label, indent=1, sort_keys=True))
         print(f"{sha[:12]}: {len(pairs)} agreed, {len(todo)} to adjudicate")
@@ -128,6 +155,12 @@ def check(a: argparse.Namespace, root: Path) -> None:
 
 def build(a: argparse.Namespace, root: Path) -> None:
     _write(root / "cv_dataset_manifest.json", build_manifest(root).manifest)
+
+
+def audit(a: argparse.Namespace, root: Path) -> None:
+    from aether.cv.dataset import dataset_audit
+
+    _write(root / "cv_dataset_audit.json", dataset_audit(build_manifest(root)))
 
 
 def _detector(a: argparse.Namespace) -> Any:
@@ -166,6 +199,7 @@ def main() -> int:
         "import-coco": import_coco,
         "check": check,
         "build": build,
+        "audit": audit,
         "select": select,
         "test": test,
     }
@@ -178,7 +212,8 @@ def main() -> int:
     for k in ("first", "review"):
         p["import-coco"].add_argument(f"--{k}", required=True)
         p["import-coco"].add_argument(f"--{k}-by", required=True, help="pseudonymous ID, e.g. ann-01")
-        p["import-coco"].add_argument(f"--{k}-date", required=True, type=lambda s: date.fromisoformat(s).isoformat())
+        for t in ("started", "completed"):
+            p["import-coco"].add_argument(f"--{k}-{t}", required=True, type=_utc_arg, help="ISO 8601 with UTC offset")
     for k in ("select", "test"):
         p[k].add_argument("--manifest", required=True)
         p[k].add_argument("--model", required=True)

@@ -66,15 +66,25 @@ def obj(b: Sequence[int]) -> dict[str, Any]:
 
 def label(im: SourceImage, boxes: Sequence[Sequence[int]] = (*BOXES, SMALL), **over: Any) -> dict[str, Any]:
     d: dict[str, Any] = {
-        "annotation_version": "cv.annotation.v1",
+        "annotation_version": "cv.annotation.v2",
         "method": "manual",
         "item_id": im.item_id,
         "window_sha256": im.window_sha256,
         "width": im.width,
         "height": im.height,
-        "first_pass": {"annotator": "ann-01", "date": "2026-01-01", "objects": [obj(b) for b in boxes]},
-        "review": {"annotator": "ann-02", "date": "2026-01-02", "objects": [obj(b) for b in boxes]},
-        "adjudication": [],
+        "first_pass": {
+            "annotator": "ann-01",
+            "started_at": "2026-01-01T09:00:00Z",
+            "completed_at": "2026-01-01T09:40:00Z",
+            "objects": [obj(b) for b in boxes],
+        },
+        "review": {
+            "annotator": "ann-02",
+            "started_at": "2026-01-02T14:00:00+01:00",
+            "completed_at": "2026-01-02T14:30:00+01:00",
+            "objects": [obj(b) for b in boxes],
+        },
+        "adjudication": None,
     }
     return d | over
 

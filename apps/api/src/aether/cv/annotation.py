@@ -1,8 +1,13 @@
-"""Building annotation files (``cv.annotation.v1``; ``docs/cv/CV-ANNOTATION-SPEC.md``, cv.eval.v2 §4).
+"""Building annotation files (``cv.annotation.v2``; ``docs/cv/CV-ANNOTATION-SPEC.md``, cv.eval.v2 §4).
 
 One label file per image window records what two different people drew, independently of any model: a first pass, a
-review, and the adjudication of every box they disagree on. The final boxes are *derived* from those three records,
-never stored separately, so a label cannot exist without its review trail. Nothing here creates or repairs a label.
+second independent pass (``review``), and the adjudication of every box they disagree on. The final boxes are
+*derived* from those three records, never stored separately, so a label cannot exist without its review trail and
+neither original pass is ever overwritten. Nothing here creates or repairs a label.
+
+v2 (2026-12-12) adds what v1 did not record: UTC start and completion times for each pass, and for the adjudication
+the adjudicator's identity, the decision time, and a category plus a written reason for every decision. v1 files are
+refused (``annotation_version_retired``); none was ever accepted, because no real label existed under v1.
 """
 
 from __future__ import annotations
@@ -11,13 +16,14 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, datetime
 from fractions import Fraction
 from typing import Any, Final
 
 from aether.cv.canonical import canonical_sha256
 
-ANNOTATION_VERSION: Final = "cv.annotation.v1"
+ANNOTATION_VERSION: Final = "cv.annotation.v2"
+RETIRED_ANNOTATION_VERSIONS: Final = ("cv.annotation.v1",)
 CLASS: Final = "building"
 IGNORE_SIDE_M: Final = 4.0  # cv.eval.v2 §4: shorter side < 4 m → neither TP nor FP
 AGREEMENT_IOU: Final = Fraction(1, 2)
@@ -36,6 +42,19 @@ CONFUSER_CATEGORIES: Final = frozenset(
         "solar_farm",
         "storage_tank",
         "tent",
+    }
+)
+# Why a disagreement was decided as it was (spec §4). The written ``reason`` is required in addition.
+ADJUDICATION_CATEGORIES: Final = frozenset(
+    {
+        "missed_by_one_annotator",
+        "not_a_building",
+        "below_visibility",
+        "occluded_or_shadowed",
+        "ambiguous_structure",
+        "merge_or_split",
+        "box_extent",
+        "other",
     }
 )
 _PERSON = re.compile(r"^ann-[a-z0-9]{2,32}$")  # pseudonymous IDs (cv.eval.v2 §4)
@@ -80,8 +99,11 @@ class Label:
     item_id: str
     annotator: str
     reviewer: str
-    first_date: str
-    review_date: str
+    first_completed_at: str  # UTC, ISO 8601 with "Z"
+    review_completed_at: str
+    adjudicator: str | None  # a third person; None only when the passes had no disagreement
+    adjudicated_at: str | None
+    decisions: tuple[tuple[str, int, str, str], ...]  # (pass, index, keep|drop, category), sorted
     first: tuple[BoxQ, ...]
     review: tuple[BoxQ, ...]
     confusers: tuple[tuple[str, BoxQ], ...]
@@ -111,14 +133,33 @@ def _box(raw: Any, w: int, h: int) -> BoxQ:
     return x0, y0, x1, y1
 
 
-def _pass(raw: Any, where: str, w: int, h: int) -> tuple[str, str, tuple[BoxQ, ...], tuple[tuple[str, BoxQ], ...]]:
-    d = _keys(raw, {"annotator", "date", "objects"}, where)
-    if not isinstance(d["annotator"], str) or not _PERSON.match(d["annotator"]):
-        raise _bad("annotator_invalid", f"{where}.annotator must be a pseudonymous ID such as 'ann-01'")
+def _utc(raw: Any, where: str) -> datetime:
+    """An ISO 8601 date-time with an explicit UTC offset; naive times are refused (a time without a zone is ambiguous)."""
     try:
-        day = date.fromisoformat(d["date"]).isoformat()
-    except (TypeError, ValueError):
-        raise _bad("annotation_date_invalid", f"{where}.date must be an ISO date") from None
+        t = datetime.fromisoformat(raw) if isinstance(raw, str) else None
+    except ValueError:
+        t = None
+    if t is None or t.tzinfo is None:
+        raise _bad("annotation_time_invalid", f"{where} must be an ISO 8601 date-time with a UTC offset")
+    return t.astimezone(UTC)
+
+
+def _iso(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _person(raw: Any, where: str) -> str:
+    if not isinstance(raw, str) or not _PERSON.match(raw):
+        raise _bad("annotator_invalid", f"{where} must be a pseudonymous ID such as 'ann-01'")
+    return raw
+
+
+def _pass(raw: Any, where: str, w: int, h: int) -> tuple[str, datetime, tuple[BoxQ, ...], tuple[tuple[str, BoxQ], ...]]:
+    d = _keys(raw, {"annotator", "started_at", "completed_at", "objects"}, where)
+    who = _person(d["annotator"], f"{where}.annotator")
+    start, done = _utc(d["started_at"], f"{where}.started_at"), _utc(d["completed_at"], f"{where}.completed_at")
+    if done < start:
+        raise _bad("annotation_time_invalid", f"{where} is completed before it started")
     if not isinstance(d["objects"], list) or len(d["objects"]) > MAX_OBJECTS:
         raise _bad("annotation_count_invalid", f"{where}.objects must be a list of at most {MAX_OBJECTS}")
     boxes: list[BoxQ] = []
@@ -138,7 +179,7 @@ def _pass(raw: Any, where: str, w: int, h: int) -> tuple[str, str, tuple[BoxQ, .
     for i, a in enumerate(boxes):
         if any(iou(a, b) >= NEAR_DUPLICATE_IOU for b in boxes[i + 1 :]):
             raise _bad("annotation_duplicate", f"{where}: box {list(a)} is drawn more than once (IoU ≥ {NEAR_DUPLICATE_IOU})")
-    return d["annotator"], day, tuple(boxes), tuple(sorted(confusers))
+    return who, done, tuple(boxes), tuple(sorted(confusers))
 
 
 def parse_label(raw: bytes, *, width: int, height: int, window_sha256: str, item_id: str) -> Label:
@@ -149,6 +190,11 @@ def parse_label(raw: bytes, *, width: int, height: int, window_sha256: str, item
         raise _bad("label_malformed", "label file is not UTF-8 JSON") from None
     keys = {"annotation_version", "method", "item_id", "window_sha256", "width", "height", "first_pass", "review", "adjudication"}
     d = _keys(d, keys, "label")
+    if d["annotation_version"] in RETIRED_ANNOTATION_VERSIONS:
+        raise _bad(
+            "annotation_version_retired",
+            f"{d['annotation_version']} labels lack adjudication provenance; use {ANNOTATION_VERSION}",
+        )
     if d["annotation_version"] != ANNOTATION_VERSION:
         raise _bad("label_malformed", f"annotation_version must be {ANNOTATION_VERSION}")
     if d["method"] != "manual":
@@ -157,38 +203,56 @@ def parse_label(raw: bytes, *, width: int, height: int, window_sha256: str, item
         raise _bad("label_malformed", "window_sha256 must be 64 lowercase hex characters")
     if (d["window_sha256"], d["item_id"], d["width"], d["height"]) != (window_sha256, item_id, width, height):
         raise _bad("label_image_mismatch", "the label describes a different window")
-    who1, day1, first, _ = _pass(d["first_pass"], "first_pass", width, height)
-    who2, day2, review, confusers = _pass(d["review"], "review", width, height)
+    who1, done1, first, _ = _pass(d["first_pass"], "first_pass", width, height)
+    who2, done2, review, confusers = _pass(d["review"], "review", width, height)
     if who1 == who2:
         raise _bad("reviewer_not_independent", "first pass and review must be done by two different people")
-    if day2 < day1:
-        raise _bad("annotation_date_invalid", "the review predates the first pass")
     pairs = match_boxes(first, review)
     open_items = {("first_pass", i) for i in range(len(first))} - {("first_pass", i) for i, _ in pairs}
     open_items |= {("review", j) for j in range(len(review))} - {("review", j) for _, j in pairs}
-    if not isinstance(d["adjudication"], list):
-        raise _bad("label_malformed", "adjudication must be a list")
-    decided: dict[tuple[str, int], str] = {}
-    for e in d["adjudication"]:
-        e = _keys(e, {"pass", "index", "decision", "reason"}, "adjudication")
-        key = (e["pass"], e["index"])
-        if type(e["index"]) is not int or key not in open_items or key in decided:
-            raise _bad("adjudication_invalid", f"{key} is not an open disagreement, or is decided twice")
-        if e["decision"] not in ("keep", "drop") or not isinstance(e["reason"], str) or not e["reason"].strip():
-            raise _bad("adjudication_invalid", "a decision is 'keep' or 'drop' with a written reason")
-        decided[key] = e["decision"]
-    if set(decided) != open_items:
-        raise _bad("adjudication_incomplete", f"{len(open_items - set(decided))} disagreement(s) are unresolved")
+    adj = d["adjudication"]
+    decided: dict[tuple[str, int], tuple[str, str]] = {}
+    adjudicator: str | None = None
+    adjudicated_at: str | None = None
+    if adj is None:
+        if open_items:
+            raise _bad("adjudication_incomplete", f"{len(open_items)} disagreement(s) are unresolved")
+    else:
+        adj = _keys(adj, {"adjudicator", "decided_at", "decisions"}, "adjudication")
+        adjudicator = _person(adj["adjudicator"], "adjudication.adjudicator")
+        if adjudicator in (who1, who2):  # owner decision 2026-12-12: a third, independent person
+            raise _bad("adjudicator_not_independent", "the adjudicator must be a third person, neither annotator")
+        at = _utc(adj["decided_at"], "adjudication.decided_at")
+        if at < max(done1, done2):
+            raise _bad("annotation_time_invalid", "the adjudication is dated before both passes were completed")
+        adjudicated_at = _iso(at)
+        if not isinstance(adj["decisions"], list) or not adj["decisions"]:
+            raise _bad("adjudication_invalid", "an adjudication holds at least one decision (use null when there is none)")
+        for e in adj["decisions"]:
+            e = _keys(e, {"pass", "index", "decision", "category", "reason"}, "adjudication.decisions")
+            key = (e["pass"], e["index"])
+            if type(e["index"]) is not int or key not in open_items or key in decided:
+                raise _bad("adjudication_invalid", f"{key} is not an open disagreement, or is decided twice")
+            if e["decision"] not in ("keep", "drop") or not isinstance(e["reason"], str) or not e["reason"].strip():
+                raise _bad("adjudication_invalid", "a decision is 'keep' or 'drop' with a written reason")
+            if e["category"] not in ADJUDICATION_CATEGORIES:
+                raise _bad("adjudication_invalid", f"category {e['category']!r} is not in the specification")
+            decided[key] = (e["decision"], e["category"])
+        if set(decided) != open_items:
+            raise _bad("adjudication_incomplete", f"{len(open_items - set(decided))} disagreement(s) are unresolved")
     # Where both passes found the building, the reviewer's box is final.
     final = [review[j] for _, j in pairs]
-    final += [(first if p == "first_pass" else review)[i] for (p, i), v in decided.items() if v == "keep"]
+    final += [(first if p == "first_pass" else review)[i] for (p, i), (v, _) in decided.items() if v == "keep"]
     return Label(
         window_sha256=window_sha256,
         item_id=item_id,
         annotator=who1,
         reviewer=who2,
-        first_date=day1,
-        review_date=day2,
+        first_completed_at=_iso(done1),
+        review_completed_at=_iso(done2),
+        adjudicator=adjudicator,
+        adjudicated_at=adjudicated_at,
+        decisions=tuple(sorted((p, i, v, c) for (p, i), (v, c) in decided.items())),
         first=first,
         review=review,
         confusers=confusers,
