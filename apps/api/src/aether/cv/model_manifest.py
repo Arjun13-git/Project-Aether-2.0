@@ -1,4 +1,4 @@
-"""Model manifest (``cv.model_manifest.v1``; ``cv.detector.v1`` §2.2, Stage D).
+"""Model manifest (``cv.model_manifest.v1``; ``cv.detector.v2`` §2.2, Stage D).
 
 The manifest is the *only* source of a served model's identity. A file name or path never identifies a model: the
 manifest carries no path at all, and the artifact location comes from server configuration only. Parsing is

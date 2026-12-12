@@ -1,7 +1,7 @@
-"""Detector interface, frozen vocabulary, tiling and the Stage C fake detector (``cv.detector.v1``).
+"""Detector interface, frozen vocabulary, tiling and the Stage C fake detector (``cv.detector.v2``).
 
 The interface is vendor-neutral. A detector receives one normalised 512 × 512 tile tensor and returns per-query
-records in tile pixels. Vendor decoding (sigmoid/argmax, detector §6) belongs inside a real adapter
+records in tile pixels. Vendor decoding (mapped-class argmax and sigmoid, detector §6) belongs inside a real adapter
 (``onnx_detector``, Stage D). :class:`FakeDetector` (Stage C) is scripted, has no ML dependency and never reads
 pixel values. No detector's scores are probabilities.
 """

@@ -10,7 +10,7 @@ from fractions import Fraction
 from typing import Final
 
 SOURCE_VERSION: Final = "cv.source.v1"
-DETECTOR_VERSION: Final = "cv.detector.v1"
+DETECTOR_VERSION: Final = "cv.detector.v2"  # v1 retired 2026-12-12 (no-object slot competed in the §6 argmax)
 POSTPROCESS_VERSION: Final = "cv.postprocess.v1"
 MATCH_VERSION: Final = "cv.match.v2"  # v1 superseded 2026-12-05 (Stage C.1: registration gate)
 REGISTER_VERSION: Final = "cv.register.v2"
@@ -47,7 +47,7 @@ def accepted_epsg(epsg: int) -> bool:
     return 26901 <= epsg <= 26923 or 32601 <= epsg <= 32660
 
 
-# --- cv.detector.v1 §5 -----------------------------------------------------------------------------
+# --- cv.detector.v2 §5 (unchanged from v1) -----------------------------------------------------------------------------
 TILE_SIZE: Final = 512
 TILE_STRIDE: Final = 448
 TILE_MIN_INSPECTABLE_FRACTION: Final = 0.05
@@ -139,7 +139,7 @@ def fusion_parameters() -> dict[str, object]:
 # None of these enters ``VERSIONS``: they identify a detector or a source read and travel in the detector identity
 # (manifest) and the source record, so Stage C request keys and hashes are unchanged.
 
-# cv.detector.v1 §2.2 / §4: model manifest and serving runtime.
+# cv.detector.v2 §2.2 / §4: model manifest and serving runtime.
 MODEL_MANIFEST_VERSION: Final = "cv.model_manifest.v1"
 ORT_VERSION: Final = "1.32.0"  # licence verified from the bundled wheel LICENSE (MIT), wheel sha256 pinned in uv.lock
 ORT_PROVIDER: Final = "CPUExecutionProvider"  # the only provider ever passed to a session
@@ -153,8 +153,12 @@ ORT_SESSION_OPTIONS: Final[dict[str, str]] = {
 # The §5 input tensor as implemented by ``detector.tile_tensor``. PROVISIONAL for RF-DETR: Stage E must confirm the
 # constants against the verified export; a difference is a cv.detector version bump (detector §5).
 PREPROCESS_ID: Final = "cv.preprocess.rgb8_div255_imagenet_nchw512.v1"
-# The §6 decoding (sigmoid, per-query argmax with ties to the lower index, normalised cx/cy/w/h → tile px).
-DECODER_ID: Final = "cv.decode.cxcywh_sigmoid_argmax.v1"
+# The cv.detector.v2 §6 decoding: per query, the argmax over the logits of the *mapped* class indices only (ties to the
+# lower index), sigmoid score of that logit; unmapped slots (RF-DETR's trailing no-object slot) are never read; a
+# non-finite mapped logit gives a NaN score; normalised cx/cy/w/h → tile px. Historical: v1 took the argmax over every
+# logit ("cv.decode.cxcywh_sigmoid_argmax.v1"), which let the no-object slot hide a building (CV-DETECTOR-CONTRACT-v1).
+DECODER_ID: Final = "cv.decode.cxcywh_sigmoid_mapped_argmax.v2"
+RETIRED_DECODER_IDS: Final = ("cv.decode.cxcywh_sigmoid_argmax.v1",)
 MODEL_ARTIFACT_CLASSES: Final = ("synthetic_test", "production")
 SYNTHETIC_TEST_MODEL_PREFIX: Final = "aether.cv.synthetic_test."
 PRODUCTION_MODEL_ID: Final = "aether.cv.building.rfdetr_s"

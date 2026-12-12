@@ -1,6 +1,6 @@
 """Tiny synthetic ONNX test model for the Stage D inference boundary (generated at test time; never committed).
 
-This is **not a detector** and not RF-DETR. It is a fixed graph whose outputs have the ``cv.detector.v1`` §6 shape
+This is **not a detector** and not RF-DETR. It is a fixed graph whose outputs have the ``cv.detector.v2`` §6 shape
 (normalised cx/cy/w/h boxes and per-class logits) so the real ONNX Runtime path can be exercised end to end:
 
     image [1,3,512,512] ─ReduceMean─▶ m [1]
@@ -8,8 +8,9 @@ This is **not a detector** and not RF-DETR. It is a fixed graph whose outputs ha
     boxes  = B + m · 0
 
 The query table deliberately mixes cases that ``cv.postprocess.v1`` must handle: reportable buildings, an inactive
-class, an unmapped (out-of-vocabulary) index, a below-floor score, a degenerate box, a non-finite logit and a box
-crossing the tile edge. The bytes are deterministic for a given ``onnx`` version (fixed IR, opset, names, producer).
+class, an unmapped index with the largest logit (never read under ``cv.detector.v2``; the query decodes to a low
+building score), a below-floor score, a degenerate box, a non-finite logit and a box crossing the tile edge. The bytes
+are deterministic for a given ``onnx`` version (fixed IR, opset, names, producer).
 """
 
 from __future__ import annotations

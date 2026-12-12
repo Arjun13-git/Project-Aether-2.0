@@ -129,7 +129,7 @@ def test_source_grid_dtype_band_footprint_and_size_refusals():
     assert naip.origin == "observation" and naip.limitations == ()
 
 
-# --- cv.detector.v1 --------------------------------------------------------------------------------------------
+# --- cv.detector.v2 --------------------------------------------------------------------------------------------
 
 
 def test_tiling_origins_and_cores_are_exact():

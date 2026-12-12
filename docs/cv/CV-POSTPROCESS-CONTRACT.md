@@ -2,7 +2,7 @@
 
 **Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
 
-This contract turns raw per-tile detector outputs (`cv.detector.v1` §6) into a deterministic, normalised detection list and its evidence.
+This contract turns raw per-tile detector outputs (`cv.detector.v2` §6; `cv.detector.v1` §6 before 2026-12-12, same record shape) into a deterministic, normalised detection list and its evidence.
 
 ## 1. Parameters
 

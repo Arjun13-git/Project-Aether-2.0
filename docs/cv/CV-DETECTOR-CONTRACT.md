@@ -1,6 +1,6 @@
-# CV detector contract (`cv.detector.v1`)
+# CV detector contract (`cv.detector.v2`)
 
-**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (ONNX Runtime boundary, test-generated synthetic model only; **no production model exists**) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
+**Status:** Frozen, v2 (2026-12-12; supersedes `cv.detector.v1`, whose text is kept unchanged in `CV-DETECTOR-CONTRACT-v1.md`; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (ONNX Runtime boundary, test-generated synthetic model only; **no production model exists**) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
 
 This contract defines:
 - the model identity;
@@ -43,7 +43,7 @@ Its suitability for Aether's overhead task is **unestablished** until CV-E4 (`CV
 
 **Excluded variants.**
 - Atto, Femto, Pico, XL and 2XL detection and the NAS models are under PML 1.0 and are excluded.
-- The Nano, Medium and Large Apache-2.0 variants are not part of v1. Using one is a version bump.
+- The Nano, Medium and Large Apache-2.0 variants are not part of v1 or v2. Using one is a version bump.
 
 ### 2.2a Detector identity (vendor-neutral; every detector, real or fake)
 
@@ -51,7 +51,7 @@ Every detector exposes an identity that is separate from its detections:
 
 | Field | Meaning |
 |---|---|
-| `detector_contract` | `cv.detector.v1` |
+| `detector_contract` | `cv.detector.v2` |
 | `detector_kind` | `onnx` (Stage D+) or `fake` (Stage C engineering only) |
 | `model_id`, `model_version` | e.g. `aether.cv.building.rfdetr_s` / `1`; the fake detector uses `aether.cv.fake` / `1` |
 | `model_sha256` | ONNX detector: the sha256 of the served ONNX file. Fake detector: the sha256 of its canonical script JSON |
@@ -63,7 +63,7 @@ Every detector exposes an identity that is separate from its detections:
 **Detector interface.**
 - A detector receives one normalised tile tensor (§5) and its tile key.
 - It returns per-query records `(query_index, class_index, score, xmin, ymin, xmax, ymax)` in tile pixel coordinates.
-- Vendor-specific decoding (for example RF-DETR's sigmoid and per-query argmax, §6) belongs inside that detector's adapter, never in postprocess.
+- Vendor-specific decoding (for example RF-DETR's mapped-class argmax and sigmoid, §6) belongs inside that detector's adapter, never in postprocess.
 
 **Fake detector (Stage C).** The fake detector:
 - returns scripted records, deterministically;
@@ -85,7 +85,7 @@ Served weights are **never in git** (ADR-023). They are fetched from a project-c
 
 ## 3. Vocabulary (frozen, civilian)
 
-| Class | v1 status | Definition |
+| Class | Status (v1 and v2) | Definition |
 |---|---|---|
 | `building` | **Active** | A permanent roofed structure, labelled as an axis-aligned box around the visible roof outline. Labelling rules are in CV-EVALUATION-PROTOCOL §4 |
 | `solar_array` | **Deferred** | Not trained, served or emitted until a labelled source with a verified licence exists (Bradbury dataset licence UNVERIFIED; see the register). Activation requires a new detector version and its own CV-E4 |
@@ -126,14 +126,24 @@ Served weights are **never in git** (ADR-023). They are fetched from a project-c
 
 Per tile, the raw ONNX outputs are:
 - **boxes:** normalised `(cx, cy, w, h)` per query;
-- **class logits:** one row per query.
+- **class logits:** one row per query, `num_logits` wide. For RF-DETR this is `num_classes + 1`: one slot per trained class plus a **trailing no-object slot** (rfdetr 1.13.1, `export/_runtime/adapters.py`).
 
-The detector stage applies only:
-- a sigmoid to the logits;
-- per query, selection of the maximum-score class index (ties go to the lower index);
-- conversion of the box to tile pixel coordinates `(xmin, ymin, xmax, ymax)` in float64.
+Let `M` be the set of logit indices that appear in the manifest's `class_index_map` (§3). For each query the detector stage applies only:
+1. **Mapped classes only.** It reads the logits at the indices in `M` and nothing else. An index outside `M` (the RF-DETR no-object slot, or any other unmapped slot) never competes, never produces a record and is never counted.
+2. **Class.** The index in `M` with the largest logit. Ties go to the lower index.
+3. **Score.** The sigmoid of that logit, in float64. Each class is scored independently; no softmax and no comparison with the no-object slot. This is what upstream does: `export/_runtime/decode.py` scores every slot with a sigmoid and removes the background slot before ranking.
+4. **Non-finite.** If any logit in `M` for that query is NaN or ±inf, the record's score is NaN. A NaN or infinite box value is passed on unchanged. `cv.postprocess.v1` step 0 drops and counts the record (`non_finite`), as before.
+5. **Box.** Conversion to tile pixel coordinates `(xmin, ymin, xmax, ymax)` in float64.
 
-It applies no threshold. Everything else belongs to `cv.postprocess.v1`.
+It applies no threshold. Everything else, including the floor, `τ_det`, suppression and the inactive-class drop, belongs to `cv.postprocess.v1`, which is unchanged.
+
+**Consequences.**
+- The no-object slot can no longer hide a `building`. Whether a query becomes a detection depends only on its `building` score and the postprocess rules.
+- A query with a low `building` logit still yields a record, with a low score; the postprocess floor removes it.
+- An ONNX adapter never emits an index outside `M`, so `cv_out_of_vocabulary_count` from an ONNX run is 0. The postprocess out-of-vocabulary rule is still enforced for every detector (e.g. the fake detector, CV-E1).
+- Implemented identifier: `cv.decode.cxcywh_sigmoid_mapped_argmax.v2` (v1: `cv.decode.cxcywh_sigmoid_argmax.v1`, retired).
+
+**This is a semantic correctness repair of the decoding contract. It is not a model or performance change**, says nothing about how well any detector performs, and does not validate RF-DETR for overhead imagery (CV-E4 has not started).
 
 ## 7. Determinism requirements
 
@@ -190,3 +200,22 @@ It applies no threshold. Everything else belongs to `cv.postprocess.v1`.
 - **Non-finite values.** Non-finite values inside a structurally valid output are not an adapter failure. They pass to `cv.postprocess.v1` step 0, which drops and counts them (`non_finite`), as before.
 - **Verified bytes only.** The model is hashed from the bytes read once, and the session is built from those same bytes. Model paths come only from server settings (`cv_model_manifest_path`, `cv_model_path`); the manifest contains no path.
 - **§9 provenance.** The `cv_inference` step records a platform tag for ONNX runs.
+
+**2026-12-11, Stage E (findings only; no rule changed).** Checked against `rfdetr==1.13.1` source and a real ONNX export of a randomly initialised RF-DETR Small (no weights, no imagery; `ml/cv_train/export.py probe`).
+- **§5 confirmed.** Aether's tensor is identical to upstream's own export preprocessing on 512 px tiles (maximum difference 0.0). Constants: `rfdetr/export/_runtime/preprocess.py`.
+- **§6 box and score decoding confirmed** against upstream's `PostProcess`: differences ≤ 2e-5 px and ≤ 5e-9.
+- **Interface observed:** `input` [1, 3, 512, 512] → `dets` [1, 300, 4], `labels` [1, 300, 2]; opset 17, IR 8; no suppression in the graph; class scores are raw logits.
+- **§6 gap** (closed 2026-12-12 by `cv.detector.v2`, below). The head has `num_classes + 1` logits. The last one is a no-object slot that upstream removes *before* ranking. §6 takes the argmax over all logits, so a query whose no-object logit is the larger is dropped as out of vocabulary, even when its `building` score is above `τ_det`.
+  - Proposed for owner decision: `cv.detector.v2`, where the argmax runs over mapped class indices only.
+  - Until then the frozen behaviour stands, and `export.py` refuses a trained model for which any query at or above `τ_floor` would be lost this way.
+- The identifiers stay **provisional** until the checks pass on a *trained* export.
+- `rfdetr` 1.13.1 supersedes the reviewed 1.13.0; the Small licence row, weights URL and MD5 are unchanged.
+
+**2026-12-12, `cv.detector.v2` (semantic repair; v1 retired).**
+- **Why v1 was retired.** v1 §6 takes the per-query argmax over *all* logits. RF-DETR's head has `num_classes + 1` logits, the last being a no-object slot. Under v1, a query whose no-object logit exceeded its `building` logit was emitted with the no-object index and dropped as out of vocabulary, even when its `building` score was above `τ_det`. The random-weight probe (`ml/cv_train/export.py probe`, 2026-12-11) lost 163 of 1200 queries this way, none at or above `τ_floor`. A trained model could lose real buildings.
+- **Evidence for v2.** rfdetr 1.13.1 `export/_runtime/decode.py` applies an independent sigmoid per slot, removes the background slot (`_exclude_background_class`) and ranks only the remaining class scores. v2 §6 reads the mapped indices only, which for a single-class model with `class_index_map = [[0, "building"]]` is the same rule.
+- **Deliberate difference from upstream.** Upstream clips logits to ±88, so ±inf becomes a finite score. v2 makes a non-finite mapped logit a NaN score, so the record is dropped and counted (fail closed).
+- **What changed in code.** `DETECTOR_VERSION = cv.detector.v2`, `DECODER_ID = cv.decode.cxcywh_sigmoid_mapped_argmax.v2`. A model manifest must state both. Because `VERSIONS` changes, every CV request key, `cv_detections.json` and evidence bundle hash changes; detection IDs do not (they do not include the detector contract). Stage C/D CV-E2 hashes recorded under v1 are historical (`STAGE-E.md` records the v2 values).
+- **What did not change.** §1–§5, §7–§9, the vocabulary, the tensor (`cv.preprocess.rgb8_div255_imagenet_nchw512.v1`), the runtime, `cv.postprocess.v1` and all thresholds. The fake detector emits records directly and has no decoding, so its outputs are unchanged apart from the identity's `detector_contract`.
+- **Provenance (separate repair, same date).** `DetectorIdentity.synthetic` is the one predicate that decides `cv_synthetic_detector`. `DetectorIdentity.validate` now refuses an identity whose provenance is inconsistent: the fake detector must be `aether.cv.fake`; a `synthetic_test` ONNX identity must have the synthetic model-ID prefix and family `synthetic-test`; a `production` identity must be `aether.cv.building.rfdetr_s`, family `rf-detr`.
+- The preprocessing and decoder identifiers remain **provisional** until the export checks pass on a *trained* model.

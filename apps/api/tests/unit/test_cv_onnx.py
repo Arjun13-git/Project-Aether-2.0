@@ -1,4 +1,4 @@
-"""Stage D: ONNX Runtime boundary (``cv.detector.v1`` §2.2, §4, §6, §8) with a test-generated synthetic model.
+"""Stage D: ONNX Runtime boundary (``cv.detector.v2`` §2.2, §4, §6, §8; v2 decoding) with a test-generated synthetic model.
 
 The model is built in ``tests/cv_onnx_fixture.py`` at test time. It is not a detector; these tests prove the
 engineering boundary only (loading, hash pinning, provider control, I/O validation, decoding, determinism and the
@@ -195,7 +195,7 @@ def test_served_loader_fails_closed_without_a_production_model(model_dir):
 def test_decode_applies_sigmoid_argmax_and_tile_pixels_without_threshold():
     boxes = np.array([[0.5, 0.25, 0.1, 0.2], [0.1, 0.1, 0.02, 0.02]], dtype=np.float32)
     logits = np.array([[0.0, 2.0, 2.0], [-9.0, -10.0, -11.0]], dtype=np.float32)
-    d0, d1 = decode(boxes, logits)
+    d0, d1 = decode(boxes, logits, [0, 1, 2])
     assert d0.class_index == 1  # tie between 1 and 2 → lower index
     assert d0.score == pytest.approx(1 / (1 + np.exp(-2.0)))
     assert (d0.xmin, d0.xmax) == pytest.approx(((0.5 - 0.05) * 512, (0.5 + 0.05) * 512))
@@ -205,7 +205,7 @@ def test_decode_applies_sigmoid_argmax_and_tile_pixels_without_threshold():
 
 
 def test_decode_passes_non_finite_values_to_postprocess_unchanged():
-    d = decode(np.array([[np.nan, 0.5, 0.1, 0.1]], dtype=np.float32), np.array([[np.nan, 1.0]], dtype=np.float32))[0]
+    d = decode(np.array([[np.nan, 0.5, 0.1, 0.1]], dtype=np.float32), np.array([[np.nan, 1.0]], dtype=np.float32), [0, 1])[0]
     assert np.isnan(d.score) and np.isnan(d.xmin)
 
 
@@ -266,8 +266,12 @@ def onnx_run(det: OnnxDetector) -> P.DetectionOutput:
 
 def test_postprocess_filters_every_invalid_record_class(onnx_run: P.DetectionOutput):
     drops = dict(onnx_run.run.drop_counts)
-    for reason in ("non_finite", "degenerate", "out_of_vocabulary", "inactive_class", "below_floor", "outside_core"):
+    for reason in ("non_finite", "degenerate", "inactive_class", "below_floor", "outside_core"):
         assert drops[reason] > 0, reason
+    # cv.detector.v2 §6: the unmapped index 2 never competes, so the ONNX path emits no out-of-vocabulary record (the
+    # "out_of_vocabulary" query decodes to a low building score and is removed by the floor). The postprocess rule
+    # itself is still exercised by the fake detector (test_cv_core).
+    assert drops["out_of_vocabulary"] == 0
     rep = onnx_run.run.reported
     assert rep and {d.cls for d in rep} == {"building"}
     assert all(0.5 <= d.score_q / V.SCORE_Q <= 1.0 for d in rep)

@@ -55,7 +55,7 @@ The checks run in the order of this table, after the §1 source check. The first
 | AOI size | AOI geodesic area ≤ 10 km² (an untuned engineering limit on CPU time) | `cv_aoi_too_large` |
 | Window size | The AOI bounding window (§5) is at least 128 × 128 px | `cv_aoi_too_small` |
 
-The detector uses **RGB only**. NIR is not read by `cv.detector.v1`; its presence is recorded as a fact.
+The detector uses **RGB only**. NIR is not read by `cv.detector` (v1 or v2); its presence is recorded as a fact.
 
 ## 5. Reading
 
@@ -96,7 +96,7 @@ A failed outcome produces no detection evidence. It produces a `cv_source_image`
 - The CV run's idempotency key is the sha256 of the canonical JSON of:
   - `aoi_id`, `naip_year`;
   - every CV contract version;
-  - the model identity (`cv.detector.v1` §2);
+  - the model identity (`cv.detector.v2` §2; unchanged from v1);
   - the parameters.
 
 ## 10. Provenance steps (additive kinds)

@@ -1,16 +1,16 @@
-"""ONNX Runtime detector adapter (``cv.detector.v1`` §2.2, §4, §6, §8; Stage D).
+"""ONNX Runtime detector adapter (``cv.detector.v2`` §2.2, §4, §6, §8; Stage D, decoder repaired in v2).
 
 The boundary is deliberately narrow:
 
     validated manifest + verified model bytes + one normalised tile tensor
         → ONNX Runtime (CPUExecutionProvider only, single-threaded, sequential)
         → structurally validated raw outputs
-        → §6 decoding (sigmoid, per-query argmax, normalised cx/cy/w/h → tile px)
+        → §6 decoding (per-query argmax over *mapped* class logits, sigmoid, normalised cx/cy/w/h → tile px)
         → ``RawDetection`` records with **no threshold**
 
 Nothing else happens here: no NMS, clipping, geometry, AOI logic, matching, fusion or evidence. Those stay in
-``cv.postprocess.v1`` and later stages. Non-finite values inside a structurally valid output are passed through
-unchanged so that postprocess step 0 drops and counts them under its existing contract.
+``cv.postprocess.v1`` and later stages. Non-finite values inside a structurally valid output reach postprocess step 0
+as NaN scores or non-finite box values, which it drops and counts under its existing contract.
 
 Safety properties:
 
@@ -25,6 +25,7 @@ Safety properties:
 from __future__ import annotations
 
 import hashlib
+import math
 import platform
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -100,25 +101,35 @@ def _check_signature(sess: ort.InferenceSession, m: ModelManifest) -> None:
         raise _unavailable("model outputs do not match the manifest (float boxes [1,Q,4] and logits [1,Q,C])")
 
 
-def decode(boxes: np.ndarray, logits: np.ndarray) -> list[RawDetection]:
-    """detector §6. ``boxes`` (Q, 4) normalised cx, cy, w, h; ``logits`` (Q, C). No threshold is applied.
+def decode(boxes: np.ndarray, logits: np.ndarray, mapped: Sequence[int]) -> list[RawDetection]:
+    """cv.detector.v2 §6. ``boxes`` (Q, 4) normalised cx, cy, w, h; ``logits`` (Q, C); ``mapped`` the class indices of
+    the manifest's ``class_index_map``. No threshold is applied.
 
-    Arithmetic is float64 in a fixed order. ``np.argmax`` returns the first maximum, i.e. ties go to the lower class
-    index. A NaN anywhere in a row propagates to that record, which postprocess step 0 then drops and counts.
+    Per query, only the mapped logits are read. The selected class is the mapped index with the largest logit (ties go
+    to the lower index); its score is the sigmoid of that logit, in float64. Unmapped slots, such as RF-DETR's trailing
+    no-object slot, never compete and never produce a record: this matches upstream, which removes the background slot
+    before ranking and scores every class with an independent sigmoid (rfdetr 1.13.1 ``export/_runtime/decode.py``).
+    A non-finite mapped logit (NaN or ±inf) gives the record a NaN score, and a NaN box value stays NaN, so postprocess
+    step 0 drops and counts the record (``non_finite``).
     """
+    idx = np.asarray(sorted(set(mapped)), dtype=np.intp)
+    if idx.size == 0 or idx[0] < 0 or idx[-1] >= logits.shape[1]:
+        raise CvRefused("cv_inference_failed", "class_index_map does not index the model's logits")
     b = boxes.astype(np.float64)
+    sub = logits[:, idx].astype(np.float64)
+    finite = np.isfinite(sub).all(axis=1)
     with np.errstate(over="ignore", invalid="ignore"):
-        prob = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
+        prob = 1.0 / (1.0 + np.exp(-sub))
     s = float(V.TILE_SIZE)
     out: list[RawDetection] = []
     for q in range(b.shape[0]):
-        k = int(np.argmax(prob[q]))
+        j = int(np.argmax(sub[q])) if finite[q] else 0  # np.argmax returns the first maximum: ties → lower index
         cx, cy, w, h = (float(v) for v in b[q])
         out.append(
             RawDetection(
                 query_index=q,
-                class_index=k,
-                score=float(prob[q, k]),
+                class_index=int(idx[j]),
+                score=float(prob[q, j]) if finite[q] else math.nan,
                 xmin=(cx - w / 2.0) * s,
                 ymin=(cy - h / 2.0) * s,
                 xmax=(cx + w / 2.0) * s,
@@ -182,7 +193,7 @@ class OnnxDetector:
         )
         if not shapes_ok:
             raise CvRefused("cv_inference_failed", "model output structure differs from the manifest")
-        return decode(boxes[0], logits[0])
+        return decode(boxes[0], logits[0], [i for i, _ in self.identity.class_index_map])
 
 
 def load_served_detector(settings: Settings | None = None) -> OnnxDetector:
