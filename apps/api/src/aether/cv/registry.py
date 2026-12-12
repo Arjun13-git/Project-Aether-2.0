@@ -99,7 +99,8 @@ CV_LIMITATIONS: Final[dict[str, CvLimitation]] = {
         CvLimitation(
             "cv_synthetic_detector",
             False,
-            "Output of a scripted fake detector used for engineering tests; not a real model.",
+            "Output of a synthetic test detector (the scripted fake detector or a synthetic_test ONNX graph) used for "
+            "engineering tests; not a real model.",
         ),
     ]
 }

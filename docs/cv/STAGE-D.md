@@ -94,7 +94,7 @@ Values on this platform (Linux x86_64, Python 3.13, onnx 1.23.2, onnxruntime 1.3
 | `cv_matches.json` | `bbb05e27f0fb158073c3f04de1c9f8fc04ed9dc3e9641b2fae06deb89dbddb5e` |
 | registration | `f72b25b9e07667b3718d0900cf72cde68ab762c5958688089b4af25549acaf21` (equal to Stage C `registration_pass`: same image pair) |
 | `cv_fusion.json` | `16890e2a74695e2d3c39a1c95e1c2fe1ea09559913d7b9b6693661b70abec674` |
-| evidence bundle | `0b7ff5de642f1df7454bb49b02128fe8760824280d09507b82ec78309302468e` |
+| evidence bundle | `6e80e011c14f62da85df11b695d969efed6b7c9a450d062a24a606022b4c02c2` (corrected 2026-12-11; was `0b7ff5de…468e`, see `STAGE-E.md` §Defect fixed) |
 | request keys | `ea8e60d45a1e` / `09e8012a909a` / `a16a3a47ae1f` / `ab79866daa9d` |
 
 The model hash depends on the `onnx` serialiser version. It is pinned through `uv.lock`, not as a test constant.

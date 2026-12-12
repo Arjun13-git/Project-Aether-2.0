@@ -57,6 +57,43 @@ EXCLUDED_CLASSES: Final = frozenset(
 SCORE_SEMANTICS: Final = "uncalibrated_detector_score"
 
 
+FAKE_MODEL_ID: Final = "aether.cv.fake"
+
+
+def validate_class_index_map(class_index_map: Sequence[tuple[int, str]]) -> None:
+    """Unique non-negative indices, every class inside the frozen civilian vocabulary (detector §3)."""
+    idx = [i for i, _ in class_index_map]
+    if len(set(idx)) != len(idx) or any(not isinstance(i, int) or isinstance(i, bool) or i < 0 for i in idx):
+        raise CvRefused("cv_model_vocabulary_invalid", "class indices must be unique non-negative integers")
+    for _, name in class_index_map:
+        if name in EXCLUDED_CLASSES or name not in VOCABULARY:
+            raise CvRefused("cv_model_vocabulary_invalid", f"class {name!r} is outside the frozen civilian vocabulary")
+
+
+def _validate_provenance(kind: str, model_id: str, manifest: Mapping[str, str]) -> None:
+    """Synthetic and production identities can never be confused (Stage E repair; fail closed).
+
+    - The fake detector is always ``aether.cv.fake``.
+    - An ONNX identity states its ``artifact_class``. A ``synthetic_test`` one carries the synthetic model-ID prefix
+      and never an RF-DETR family. A ``production`` one is exactly the production model ID and family ``rf-detr``.
+    """
+    if kind == "fake":
+        if model_id != FAKE_MODEL_ID:
+            raise CvRefused("cv_model_unavailable", f"the fake detector is always {FAKE_MODEL_ID!r}")
+        return
+    cls = manifest.get("artifact_class")
+    family = manifest.get("model_family", "")
+    synthetic_id = model_id.startswith(V.SYNTHETIC_TEST_MODEL_PREFIX)
+    if cls == "synthetic_test":
+        ok = synthetic_id and family == "synthetic-test"
+    elif cls == "production":
+        ok = model_id == V.PRODUCTION_MODEL_ID and not synthetic_id and family == "rf-detr"
+    else:
+        ok = False
+    if not ok:
+        raise CvRefused("cv_model_unavailable", "detector provenance is inconsistent (synthetic_test vs production)")
+
+
 @dataclass(frozen=True)
 class DetectorIdentity:
     """Detector metadata, kept separate from detections (detector §2.2a)."""
@@ -77,7 +114,10 @@ class DetectorIdentity:
 
     @property
     def synthetic(self) -> bool:
-        """True for the Stage C fake detector and for any ``synthetic_test`` ONNX model (never a real detector)."""
+        """The one canonical synthetic-provenance predicate (Stage E repair). Every consumer that decides whether to
+        mark output ``cv_synthetic_detector`` (evidence, fusion, persistence, evaluation) must use this and never
+        test ``detector_kind`` itself. True for the Stage C fake detector and for any ``synthetic_test`` ONNX model.
+        ``validate`` guarantees that a ``False`` here can only come from a ``production`` manifest identity."""
         return self.detector_kind == "fake" or dict(self.manifest).get("artifact_class") == "synthetic_test"
 
     def validate(self) -> None:
@@ -85,16 +125,12 @@ class DetectorIdentity:
             raise CvRefused("cv_model_unavailable", f"unknown detector kind {self.detector_kind!r}")
         if (self.detector_kind == "onnx") != bool(self.manifest):
             raise CvRefused("cv_model_unavailable", "an ONNX detector requires a model manifest; the fake detector has none")
+        _validate_provenance(self.detector_kind, self.model_id, dict(self.manifest))
         if len(self.model_sha256) != 64 or any(c not in "0123456789abcdef" for c in self.model_sha256):
             raise CvRefused("cv_model_unavailable", "model_sha256 must be 64 lowercase hex characters")
-        idx = [i for i, _ in self.class_index_map]
-        if len(set(idx)) != len(idx) or any(not isinstance(i, int) or isinstance(i, bool) or i < 0 for i in idx):
-            raise CvRefused("cv_model_vocabulary_invalid", "class indices must be unique non-negative integers")
-        for _, name in self.class_index_map:
-            if name in EXCLUDED_CLASSES or name not in VOCABULARY:
-                raise CvRefused("cv_model_vocabulary_invalid", f"class {name!r} is outside the frozen civilian vocabulary")
+        validate_class_index_map(self.class_index_map)
         if self.input_size != V.TILE_SIZE or self.score_semantics != SCORE_SEMANTICS:
-            raise CvRefused("cv_model_unavailable", "detector input size or score semantics differ from cv.detector.v1")
+            raise CvRefused("cv_model_unavailable", "detector input size or score semantics differ from cv.detector")
 
     def class_of(self, index: int) -> str | None:
         return dict(self.class_index_map).get(index)
@@ -293,7 +329,7 @@ class FakeDetector:
         }
         ident = DetectorIdentity(
             detector_kind="fake",
-            model_id="aether.cv.fake",
+            model_id=FAKE_MODEL_ID,
             model_version="1",
             model_sha256=canonical_sha256(payload),
             class_index_map=self.class_index_map,

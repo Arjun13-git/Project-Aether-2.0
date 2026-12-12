@@ -26,7 +26,7 @@ from typing import Any, Final
 
 from aether.cv import versions as V
 from aether.cv.canonical import canonical_sha256
-from aether.cv.detector import SCORE_SEMANTICS, DetectorIdentity
+from aether.cv.detector import SCORE_SEMANTICS, DetectorIdentity, validate_class_index_map
 from aether.cv.errors import CvRefused
 
 MAX_MANIFEST_BYTES: Final = 64 * 1024
@@ -278,5 +278,5 @@ def _class_index_map(raw: Any, num_logits: int) -> tuple[tuple[int, str], ...]:
         out.append((pair[0], pair[1]))
     out.sort()
     # Vocabulary and exclusion checks (cv_model_vocabulary_invalid) run in DetectorIdentity.validate.
-    DetectorIdentity("onnx", "x", "1", "0" * 64, tuple(out), (), manifest=(("k", "v"),)).validate()
+    validate_class_index_map(out)
     return tuple(out)

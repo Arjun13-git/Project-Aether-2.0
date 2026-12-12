@@ -101,7 +101,7 @@ def _synthetic_lims(*runs: DetectionRun) -> list[str]:
     out: list[str] = []
     for r in runs:
         out.extend(r.image.limitations)
-        if r.inference.identity.detector_kind == "fake":
+        if r.inference.identity.synthetic:  # fake detector or synthetic_test ONNX model
             out.append("cv_synthetic_detector")
     return out
 
