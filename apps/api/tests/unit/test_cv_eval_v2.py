@@ -116,3 +116,43 @@ def test_the_coco_baseline_is_not_applicable_and_has_no_number() -> None:
     row = next(line for line in doc.splitlines() if line.startswith("| COCO-pretrained RF-DETR Small, zero-shot"))
     assert "**NOT APPLICABLE**" in row and "no `building` class" in row
     assert not any(ch.isdigit() for ch in row.split("|")[2])  # the status cell carries no score
+
+
+# --- §5.2 AOI edge: ground truth is scoped by exactly the postprocess step-6 rule -----------------------------
+
+
+def test_ground_truth_scope_equals_the_postprocess_reportable_set() -> None:
+    """A grid of 10 px boxes over the whole world window, many crossing the AOI boundary or the window margin.
+
+    Every box the production postprocess keeps (steps 0–7) is exactly a box whose step-6 centre pixel lies in the
+    step-6 mask; ground-truth scoping uses the same formula and mask, so a labelled building counts iff production
+    could have reported it. Boxes are not clipped to the AOI either way."""
+    from types import SimpleNamespace
+
+    from aether.cv.detector import FakeDetector, run_detector
+    from aether.cv.postprocess import surviving_candidates
+    from aether.cv.source import admit_source
+    from tests import cv_world as W
+
+    aoi = W.aoi_record(half=110.0)  # AOI smaller than the image, so the window has a margin outside it
+    im = admit_source(W.candidate("a"), aoi["geometry"])
+    boxes = [(x, y, x + 10, y + 10) for y in range(0, im.height - 10, 13) for x in range(0, im.width - 10, 13)]
+    det = FakeDetector(((W.ITEM_A, tuple(W.sb(*b, 0.9) for b in boxes)),), W.CLASS_MAP).for_item(W.ITEM_A)
+    kept, drops, mask = surviving_candidates(im, run_detector(det, im.rgb, im.inspectable), E.EVAL_CANDIDATE_FLOOR_Q)
+    q = [tuple(v * V.COORD_Q for v in b) for b in boxes]
+    reportable = {b for b in q if mask[E.centre_pixel(b, im.width, im.height)]}
+    assert drops["not_inspectable"] > 0 and reportable and len(reportable) < len(q)  # the edge is exercised
+    assert {c.box for c in kept} == reportable
+    tile = SimpleNamespace(label=SimpleNamespace(final=tuple(q)), image=SimpleNamespace(gsd_x=im.gsd_x, gsd_y=im.gsd_y))
+    gts, ign = E._truth(tile, mask)  # type: ignore[arg-type]
+    assert set(gts) == reportable and set(ign) == set(q) - reportable
+    # some in-scope boxes straddle the AOI boundary (a corner pixel outside it): they stay whole and in scope
+    straddling = [
+        b for b in reportable if not all(im.inspectable[y // 100, x // 100] for x in (b[0], b[2] - 1) for y in (b[1], b[3] - 1))
+    ]
+    assert straddling
+    # pixels the step-6 mask excludes (e.g. a skipped tile) take the building out of scope even if inspectable
+    hole = mask.copy()
+    r, c = E.centre_pixel(next(iter(reportable)), im.width, im.height)
+    hole[r, c] = False
+    assert im.inspectable[r, c] and next(iter(reportable)) in E._truth(tile, hole)[1]  # type: ignore[arg-type]

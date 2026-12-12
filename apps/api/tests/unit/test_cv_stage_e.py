@@ -460,14 +460,48 @@ def test_registration_rates_measure_the_unchanged_gate() -> None:
     good = E.registration_cases("p1", a, b, true, {"texture": "same"})
     assert [c.registration.status for c in good] == ["registered"] * 5
     assert all(c.error_m is not None and c.error_m < 0.1 for c in good)
-    other = admit_source(W.candidate("b", seed=99), geom)
-    bad = E.registration_cases("p2", a, other, (0.0, 0.0), {"texture": "unrelated"})
-    s = E.registration_summary([*good, *bad])
-    assert s["by_stratum"]["texture=same"]["false_pass"] == 0 and s["by_stratum"]["texture=same"]["false_abort"] == 0
-    assert s["by_stratum"]["texture=unrelated"]["false_abort_rate"] == 1.0
-    # a wrong truth makes the same registrations false passes, so the rate really depends on the truth
-    wrong = E.registration_summary(E.registration_cases("p3", a, b, (true[0] + 5, true[1]), {}))
-    assert wrong["all"]["false_pass_rate"] == 1.0
+    s = E.registration_summary(good)
+    assert "PROVISIONAL" not in json.dumps(s)
+    t = s["all"]
+    assert (t["false_pass_n"], t["false_pass_denominator_n"], t["false_pass_rate"]) == (0, 5, 0.0)
+    assert (t["false_abort_n"], t["false_abort_denominator_n"], t["false_abort_rate"]) == (0, 5, 0.0)
+    # a wrong truth makes the same registrations false passes, and none of them is correctly aligned
+    w = E.registration_summary(E.registration_cases("p3", a, b, (true[0] + 5, true[1]), {}))["all"]
+    assert (w["false_pass_n"], w["false_pass_denominator_n"], w["false_pass_rate"]) == (5, 5, 1.0)
+    assert (w["false_abort_denominator_n"], w["false_abort_rate"]) == (0, None)
+
+
+def _case(status: str, est: tuple[float, float] | None, truth: tuple[float, float] = (0.0, 0.0)) -> E.RegistrationCase:
+    from aether.cv.match import Registration
+
+    reg = Registration(status, None if status == "registered" else "x", None, None, est, (0, 0), None, None, None)
+    return E.RegistrationCase("p", 0.0, truth, (), reg)
+
+
+def test_registration_rate_definitions_and_exact_boundaries() -> None:
+    d = V.D_REGISTERED_MM / 1000  # 3.0 m
+    cases = [
+        _case("registered", (d, 0.0)),  # residual exactly d: false pass (≥) and correctly aligned (≤, cv.match.v2)
+        _case("registered", (d - 0.001, 0.0)),  # 1 mm inside: correct pass
+        _case("registered", (d + 0.001, 0.0)),  # 1 mm outside: false pass, not aligned
+        _case("failed", (d, 0.0)),  # aligned at the boundary yet rejected: false abort
+        _case("unassessable", (0.5, 0.5)),  # aligned yet unassessable: false abort
+        _case("failed", (20.0, 0.0)),  # not aligned: neither
+        _case("unassessable", None),  # no estimate: in no denominator
+    ]
+    t = E.registration_summary(cases)["all"]
+    assert (t["false_pass_n"], t["false_pass_denominator_n"]) == (2, 3) and t["false_pass_rate"] == 2 / 3
+    assert (t["false_abort_n"], t["false_abort_denominator_n"]) == (2, 4) and t["false_abort_rate"] == 2 / 4
+    assert (t["cases"], t["registered_n"], t["no_estimate_n"]) == (7, 3, 1)
+    # integer-mm semantics: the residual (1.8 m, 2.4 m) is exactly 3000 mm, so it is inside the tolerance
+    assert E.residual_mm2(_case("failed", (1.8, 2.4))) == 3000**2
+
+
+def test_registration_rates_are_null_not_zero_without_a_denominator() -> None:
+    t = E.registration_summary([_case("failed", (20.0, 0.0)), _case("unassessable", None)])["all"]
+    assert (t["false_pass_n"], t["false_pass_denominator_n"], t["false_pass_rate"]) == (0, 0, None)
+    assert (t["false_abort_n"], t["false_abort_denominator_n"], t["false_abort_rate"]) == (0, 0, None)
+    assert E.registration_summary([])["all"]["false_pass_rate"] is None
 
 
 # --- command line and offline training inputs -----------------------------------------------------------------

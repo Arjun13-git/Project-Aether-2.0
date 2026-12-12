@@ -82,22 +82,34 @@ def match_tile(preds: Sequence[ScoredBox], gts: Sequence[BoxQ], ignored: Sequenc
     return out
 
 
-def _truth(t: Tile) -> tuple[list[BoxQ], list[BoxQ]]:
-    """(scored buildings, ignore boxes). Buildings centred outside the inspectable AOI cannot be reported by the
-    production postprocess (step 6), so they are excluded from scoring rather than counted as misses."""
+def centre_pixel(box: BoxQ, width: int, height: int) -> tuple[int, int]:
+    """(row, col) of a box's centre pixel, exactly as ``cv.postprocess.v1`` step 6 computes it:
+    ``(floor(cx_q / 100), floor(cy_q / 100))`` clamped to ``[0, W−1] × [0, H−1]``."""
+    col = min(max((box[0] + box[2]) // (2 * V.COORD_Q), 0), width - 1)
+    row = min(max((box[1] + box[3]) // (2 * V.COORD_Q), 0), height - 1)
+    return row, col
+
+
+def _truth(t: Tile, inspected: np.ndarray) -> tuple[list[BoxQ], list[BoxQ]]:
+    """(scored buildings, ignore boxes) — CV-EVALUATION-PROTOCOL §5.2 (AOI edge).
+
+    A labelled building is in scope exactly when the production postprocess could report a detection at its centre:
+    its box-centre pixel (step 6 formula) is in the step-6 mask, ``inspected`` = inspectable (valid ∧ centre inside
+    the AOI, ``cv.source.v1`` §5) ∧ inside a tile that ran (detector §5 skip rule). Otherwise it is treated like an
+    ``ignore`` box: a detection matching it is neither a hit nor a false positive. Boxes are never clipped to the AOI.
+    """
     gts: list[BoxQ] = []
     ign: list[BoxQ] = []
-    h, w = t.image.inspectable.shape
+    h, w = inspected.shape
     for b in t.label.final:
-        c = min((b[0] + b[2]) // 200, w - 1)
-        r = min((b[1] + b[3]) // 200, h - 1)
-        out_of_scope = is_ignored(b, t.image.gsd_x, t.image.gsd_y) or not t.image.inspectable[r, c]
+        r, c = centre_pixel(b, w, h)
+        out_of_scope = is_ignored(b, t.image.gsd_x, t.image.gsd_y) or not inspected[r, c]
         (ign if out_of_scope else gts).append(b)
     return gts, ign
 
 
-def _outcome(t: Tile, preds: Sequence[ScoredBox]) -> TileOutcome:
-    gts, ign = _truth(t)
+def _outcome(t: Tile, preds: Sequence[ScoredBox], inspected: np.ndarray) -> TileOutcome:
+    gts, ign = _truth(t, inspected)
     m = match_tile(preds, gts, ign)
     return TileOutcome(
         block=t.block.id,
@@ -205,8 +217,8 @@ def select_threshold(detector: Detector, ds: Dataset) -> dict[str, Any]:
     tiles = []
     for t in ds.of("val"):
         inf = run_detector(detector, t.image.rgb, t.image.inspectable)
-        kept, _, _ = surviving_candidates(t.image, inf, EVAL_CANDIDATE_FLOOR_Q)
-        tiles.append(_outcome(t, [(c.score_q, c.box) for c in kept]))
+        kept, _, mask = surviving_candidates(t.image, inf, EVAL_CANDIDATE_FLOOR_Q)
+        tiles.append(_outcome(t, [(c.score_q, c.box) for c in kept], mask))
     curve = []
     for tau in TAU_GRID_Q:
         tp, fp, fn = counts_at(tiles, tau)
@@ -298,12 +310,14 @@ def evaluate_test(detector: Detector, ds: Dataset, frozen: Mapping[str, Any]) ->
         for t in ds.of(split):
             inf = run_detector(detector, t.image.rgb, t.image.inspectable)
             run = postprocess(t.image, inf)
-            cands, _, _ = surviving_candidates(t.image, inf, EVAL_CANDIDATE_FLOOR_Q)
+            cands, _, mask = surviving_candidates(t.image, inf, EVAL_CANDIDATE_FLOOR_Q)
+            if not np.array_equal(mask, run.inspected):
+                raise DatasetError("score_domain_inconsistent", "evaluation and production inspected masks differ")
             detections.append(run.detections_sha256)
             preds = [(d.score_q, (d.xmin_q, d.ymin_q, d.xmax_q, d.ymax_q)) for d in run.detections]
             check_score_domain(preds, [(c.score_q, c.box) for c in cands])
-            rows.append((t, _outcome(t, preds), float(run.inspected.sum()) * pixel_area_m2(t.image)))
-            curve.append(_outcome(t, [(c.score_q, c.box) for c in cands]))
+            rows.append((t, _outcome(t, preds, run.inspected), float(run.inspected.sum()) * pixel_area_m2(t.image)))
+            curve.append(_outcome(t, [(c.score_q, c.box) for c in cands], run.inspected))
         outcomes[split], curves[split] = rows, curve
     test = [o for _, o, _ in outcomes["test"]]
     held_idx = [i for i, o in enumerate(test) if o.year in ds.held_out_years]
@@ -391,30 +405,58 @@ def registration_cases(
     return out
 
 
-def registration_summary(cases: Sequence[RegistrationCase]) -> dict[str, Any]:
-    """False-pass and false-abort rates. ``cv.register.v2`` itself is never changed here.
+def residual_mm2(case: RegistrationCase) -> int | None:
+    """Squared distance between D_est and D_true in integer mm² (None without an estimate).
 
-    False pass: ``registered`` although the estimated displacement is ≥ ``d_registered_m`` away from the truth.
-    False abort: an un-offset pair ends ``failed`` or ``unassessable``.
+    Both vectors are quantised to whole millimetres with ``round`` exactly as cv.match.v2 quantises the registered
+    translation (``-round(D_m · 1000)``), so the tolerance test below is the integer test cv.match.v2 §4 uses for
+    centroid distance (``d² ≤ d_registered_mm²``). No float distance enters a decision."""
+    d = case.registration.displacement_m
+    if d is None:
+        return None
+    ex = round(d[0] * 1000) - round(case.truth_m[0] * 1000)
+    ey = round(d[1] * 1000) - round(case.truth_m[1] * 1000)
+    return ex * ex + ey * ey
+
+
+def _rate(n: int, d: int) -> float | None:
+    return None if d == 0 else n / d
+
+
+def registration_summary(cases: Sequence[RegistrationCase]) -> dict[str, Any]:
+    """CV-E4 registration-gate evaluation (CV-EVALUATION-PROTOCOL §5.3, frozen 2026-12-12). ``cv.register.v2`` and
+    ``cv.match.v2`` are never changed here; ``e`` is ``residual_mm2`` and ``d`` is ``d_registered_m`` in mm.
+
+    - False pass: status ``registered`` and ``e ≥ d²``. Rate = false passes / ``registered`` cases.
+    - Correctly aligned: an estimate exists and ``e ≤ d²`` (the cv.match.v2 tolerance, boundary included).
+    - False abort: correctly aligned and status ``failed`` or ``unassessable``. Rate = false aborts / correctly
+      aligned cases.
+    - A rate with a zero denominator is ``None``, never 0. Counts are always reported. Cases without an estimate
+      (early ``unassessable``) are counted in ``no_estimate_n`` and fall in neither denominator.
     """
-    limit = V.D_REGISTERED_MM / 1000
+    lim2 = V.D_REGISTERED_MM * V.D_REGISTERED_MM
 
     def one(cs: Sequence[RegistrationCase]) -> dict[str, Any]:
-        reg = [c for c in cs if c.registration.status == "registered"]
-        aligned = [c for c in cs if c.imposed_m == 0]
-        false_pass = [c for c in reg if c.error_m is None or c.error_m >= limit]
-        false_abort = [c for c in aligned if c.registration.status != "registered"]
+        e = [residual_mm2(c) for c in cs]
+        registered = [i for i, c in enumerate(cs) if c.registration.status == "registered"]
+        if any(e[i] is None for i in registered):
+            raise DatasetError("registration_malformed", "a registered result has no displacement estimate")
+        false_pass = [i for i in registered if e[i] >= lim2]  # type: ignore[operator]
+        aligned = [i for i, v in enumerate(e) if v is not None and v <= lim2]
+        false_abort = [i for i in aligned if cs[i].registration.status in ("failed", "unassessable")]
         reasons: dict[str, int] = defaultdict(int)
         for c in cs:
             reasons[c.registration.reason or "registered"] += 1
         return {
             "cases": len(cs),
-            "registered": len(reg),
-            "false_pass": len(false_pass),
-            "false_pass_rate": len(false_pass) / len(cs) if cs else None,
-            "aligned": len(aligned),
-            "false_abort": len(false_abort),
-            "false_abort_rate": len(false_abort) / len(aligned) if aligned else None,
+            "registered_n": len(registered),
+            "no_estimate_n": sum(v is None for v in e),
+            "false_pass_n": len(false_pass),
+            "false_pass_denominator_n": len(registered),
+            "false_pass_rate": _rate(len(false_pass), len(registered)),
+            "false_abort_n": len(false_abort),
+            "false_abort_denominator_n": len(aligned),
+            "false_abort_rate": _rate(len(false_abort), len(aligned)),
             "reasons": dict(sorted(reasons.items())),
         }
 
@@ -427,6 +469,12 @@ def registration_summary(cases: Sequence[RegistrationCase]) -> dict[str, Any]:
             strata[f"{k}={v}"].append(c)
     return {
         "contract": V.REGISTER_VERSION,
+        "definitions": {
+            "false_pass": "registered and |D_est - D_true| >= d_registered_m; rate over registered cases",
+            "false_abort": "failed or unassessable and |D_est - D_true| <= d_registered_m; rate over those within it",
+            "distance": "integer mm, round() per component as cv.match.v2",
+            "d_registered_mm": V.D_REGISTERED_MM,
+        },
         "all": one(cases),
         "by_stratum": {k: one(v) for k, v in sorted(strata.items())},
         "agreement_r_by_imposed_offset_m": {k: sorted(v) for k, v in sorted(agreement.items(), key=lambda kv: float(kv[0]))},
