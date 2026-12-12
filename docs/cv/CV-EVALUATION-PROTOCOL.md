@@ -1,6 +1,6 @@
-# CV evaluation protocol (`cv.eval.v1`): CV-E1 to CV-E4
+# CV evaluation protocol (`cv.eval.v2`): CV-E1 to CV-E4
 
-**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
+**Status:** Frozen, v2 (2026-12-12; supersedes `cv.eval.v1`, whose text is kept unchanged in `CV-EVALUATION-PROTOCOL-v1.md`; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only) · **Governing ADR:** ADR-025 (Accepted 2026-12-05)
 
 ## 0. Claim policy
 
@@ -74,10 +74,30 @@ The manifest's sha256 is the **dataset version**. Labels and imagery are stored 
 
 ## 5. CV-E4: scientific evaluation gate
 
-1. **Training** uses `train` only. Choices on `val` are model selection plus `τ_det` (rule: the value in {0.05, 0.10, …, 0.95} that maximises F1 at IoU 0.5 on `val`; ties go to the higher value). The model, `τ_det` and the postprocess version are **frozen** and their hashes recorded before `test` is evaluated for the first time.
+### 5.0 Score domains and thresholds (new in v2)
+
+Four quantities are kept distinct. None is tuned on `test`.
+
+| | Name | Value | Used for |
+|---|---|---|---|
+| **A** | Evaluation candidate floor `τ_eval` | **0.05** (`EVAL_CANDIDATE_FLOOR_Q = 500`). Untuned; equal to the lowest selectable `τ_det` and to the lowest `τ_floor` §6 allows | The score domain of every curve: the `val` F1 curve (step 1) and the `test` precision-recall curve and AP@0.5 (step 2) |
+| **B** | Validation-selected operating threshold `τ_det` | Selected on `val` only (step 1) | Frozen with its hash before `test` is read |
+| **C** | Held-out test evaluation | — | Precision, recall and hard-negative false positives at the frozen `τ_det`; AP@0.5 over the domain of A |
+| **D** | Production operating threshold | `τ_det` and `τ_floor` of the **implemented** `cv.postprocess` version (now 0.50 / 0.25, untuned) | Serving. `test` stays closed unless D equals the frozen B (§6) |
+
+**Which detections build each number.**
+- **Evaluation candidates (A).** The output of `cv.postprocess` steps 0–7 (validation, clipping, core ownership, class mapping, floor, size, centre inspectability, class-wise suppression), run with `τ_eval` in place of `τ_floor`. Nothing else differs from production.
+- **Production detections (C, D).** The exact production postprocess, steps 0–9, at its own `τ_floor`.
+- **Identity check.** Suppression is greedy by descending score and the detection cap refuses a run rather than truncating it, so the production detections are exactly the evaluation candidates with score ≥ `τ_floor`. CV-E4 checks this on every test tile and refuses (`score_domain_inconsistent`) if it fails.
+- **AP@0.5** is computed over the evaluation candidates, so the curve is not truncated at the production floor. Recall below `τ_eval` is not attainable and the AP reported is "AP@0.5 over scores ≥ 0.05". Each result states the domain (`score_domain` in `cv.eval_result.v2`).
+- **Precision and recall** are computed from the production detections at the frozen `τ_det`.
+
+**Reproducibility.** A result is reproducible from, and records: the dataset manifest sha256, `model_sha256` and the full detector identity (manifest included), the runtime and session options, the preprocessing version, the decoder version, the detector contract, all CV contract versions (`versions`, including `eval`), `τ_eval`, the frozen `τ_det` and `τ_floor`, the freeze-record hash, and the hash of every test detection list. Bootstrap uses seed 0.
+
+1. **Training** uses `train` only. Choices on `val` are model selection plus `τ_det` (rule: the value in {0.05, 0.10, …, 0.95} that maximises F1 at IoU 0.5 on `val`, computed over the evaluation candidates of §5.0 A; ties go to the higher value). The model, `τ_det` and the postprocess version are **frozen** and their hashes recorded before `test` is evaluated for the first time.
 2. **Test metrics,** per class, on `test`, using the served ONNX model and the exact production postprocess:
-   - precision and recall at the frozen `τ_det` (IoU ≥ 0.5, greedy matching by score; `ignore` boxes excluded);
-   - AP@0.5 (101-point interpolated, COCO-style);
+   - precision and recall at the frozen `τ_det` from the production detections (IoU ≥ 0.5, greedy matching by score; `ignore` boxes excluded);
+   - AP@0.5 (101-point interpolated, COCO-style) over the evaluation candidates (§5.0 A: scores ≥ 0.05);
    - each reported with a 95% bootstrap interval over blocks (1,000 resamples, seed 0);
    - false positives per km² on `test_hard_negative`, broken down by confuser category;
    - the same metrics restricted to the held-out year.
@@ -96,6 +116,16 @@ The manifest's sha256 is the **dataset version**. Labels and imagery are stored 
    - the date and who ran it.
 6. **Acceptance.** The owner reviews the record. Acceptance links the record to `model_sha256`, so that `cv_evaluation_scope` replaces `cv_model_not_evaluated` on **new** evidence. Existing evidence is immutable and keeps its original limitation.
 7. Any change to the model, weights, training data, postprocess parameters or runtime version re-runs CV-E4.
+
+### 5.1 Baselines
+
+A baseline is reported next to the CV-E4 result only when it is a valid comparison: same task, same class definition, same test split, same matching rule.
+
+| Baseline | Status | Reason |
+|---|---|---|
+| COCO-pretrained RF-DETR Small, zero-shot, before fine-tuning (ADR-025 Decision 5) | **NOT APPLICABLE** | COCO has no `building` class. The COCO head has no output that means `building`, so there is no score to rank and no detection to match. Reporting its zero detections as precision, recall or AP would be a fabricated comparison. No number is reported for it, including 0 |
+
+No other baseline is defined. Adding one (for example a non-learned method, or a model fine-tuned under a different configuration) needs a dated entry here before the test split is first evaluated.
 
 ## 6. Threshold replacement
 
@@ -119,3 +149,19 @@ Both are fixed before the test split is evaluated. These thresholds remain "sele
 **2026-12-08, Stage D (CV-E2 Stage D executed; no change to any rule).**
 - The CV-E2 Stage D run uses a tiny synthetic ONNX model generated at test time. It runs on the pinned CPU-only ONNX Runtime and is byte-identical across 3 fresh processes and 2 in-process runs (`tests/unit/test_cv_onnx_determinism.py`; one platform and library build only).
 - The synthetic model is not a detector. CV-E4 has **not started**: no project-owned labels, trained model or production artifact exist.
+
+**2026-12-11, Stage E tooling (no rule changed; CV-E4 NOT STARTED).**
+- §4 and §5 are implemented in `aether/cv/annotation.py`, `dataset.py` and `evaluate.py`. The annotation details are in `CV-ANNOTATION-SPEC.md`.
+- **Readings the text leaves open. They need owner confirmation before the test split is first evaluated:**
+  - *AP floor* (superseded 2026-12-12 by `cv.eval.v2` §5.0). §5 step 2 requires the exact production postprocess, which drops scores below `τ_floor`. AP@0.5 is therefore computed only over scores ≥ `τ_floor`, and the floor is recorded with the result.
+  - *AOI edge.* A building whose box centre is not inspectable cannot be reported (postprocess step 6). It is treated like an `ignore` box, not as a miss.
+  - *Registration false pass.* Counted when a pair is `registered` although the estimated displacement is ≥ `d_registered_m` from the truth.
+- **Baseline (ADR-025 Decision 5) is not computable as written** (resolved 2026-12-12: NOT APPLICABLE, §5.1). COCO has no `building` class, so a COCO-pretrained model before fine-tuning has no building score to evaluate. The owner must redefine or drop it.
+
+**2026-12-12, `cv.eval.v2` (v1 retired; CV-E4 NOT STARTED).**
+- **Why v1 was retired.** v1 §5 step 2 requires "the exact production postprocess" for the test metrics but does not say which detections build the precision-recall curve. Read literally, AP@0.5 is computed only over scores ≥ `τ_floor`, a curve truncated by a serving parameter. The 2026-12-11 entry recorded this as an open reading. v2 states it.
+- **New §5.0.** Four distinct quantities: A, the evaluation candidate floor `τ_eval = 0.05` (untuned); B, `τ_det` selected on `val` only; C, the held-out test evaluation; D, the production thresholds of the implemented postprocess. AP@0.5 uses A; precision and recall use the production detections at the frozen `τ_det`; every test tile is checked so that production detections equal the evaluation candidates at or above `τ_floor`.
+- **New §5.1.** The COCO zero-shot baseline is **NOT APPLICABLE**; the concept of a baseline is kept.
+- **Records.** `cv.eval_freeze.v2` and `cv.eval_result.v2` add `eval_version`, `eval_candidate_floor_q`, runtime, preprocessing version, decoder version and detector contract; the result adds `score_domain`.
+- **Unchanged.** CV-E1–E3, §4 datasets, the τ_det selection rule and grid, IoU 0.5, greedy matching, 101-point AP, the bootstrap (blocks, 1,000, seed 0), §6 threshold replacement, and the claim policy. No `cv.postprocess` threshold changed.
+- **Still open for owner confirmation before the test split is first evaluated:** the *AOI edge* reading (a building whose box centre is not inspectable is treated like `ignore`) and the *registration false pass* reading, both as in the 2026-12-11 entry. The *AP floor* reading is resolved by §5.0.

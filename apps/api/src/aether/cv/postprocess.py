@@ -209,12 +209,18 @@ def _valid_raw(r: RawDetection) -> str | None:
     return None
 
 
-def postprocess(image: SourceImage, inference: InferenceResult) -> DetectionRun:
-    """Apply ``cv.postprocess.v1`` §3 steps 0–9 in order and build the canonical detection list."""
+def surviving_candidates(
+    image: SourceImage, inference: InferenceResult, floor_q: int = V.TAU_FLOOR_Q
+) -> tuple[list[_Cand], Counter[str], np.ndarray]:
+    """§3 steps 0–7: (kept candidates, drop counts, inspected mask).
+
+    ``floor_q`` differs from the frozen floor only for the cv.eval.v2 §5.0 A evaluation candidates (val selection and
+    test AP), which must see scores below it. Suppression is greedy by descending score, so a lower floor never changes
+    which candidates survive at or above any higher one.
+    """
     ident = inference.identity
     ident.validate()
     w, h = image.width, image.height
-    wq, hq = w * V.COORD_Q, h * V.COORD_Q
     rows, cols = inference.row_origins, inference.col_origins
     row_core = dict(zip(rows, core_bounds(rows, h), strict=True))
     col_core = dict(zip(cols, core_bounds(cols, w), strict=True))
@@ -253,7 +259,7 @@ def postprocess(image: SourceImage, inference: InferenceResult) -> DetectionRun:
                 continue
             # step 4: floor
             sq = _q(r.score, V.SCORE_Q)
-            if sq < V.TAU_FLOOR_Q:
+            if sq < floor_q:
                 drops["below_floor"] += 1
                 continue
             # step 5: size
@@ -276,6 +282,15 @@ def postprocess(image: SourceImage, inference: InferenceResult) -> DetectionRun:
             drops["suppressed"] += 1
             continue
         kept.append(c)
+    return kept, drops, inspected
+
+
+def postprocess(image: SourceImage, inference: InferenceResult) -> DetectionRun:
+    """Apply ``cv.postprocess.v1`` §3 steps 0–9 in order and build the canonical detection list."""
+    kept, drops, inspected = surviving_candidates(image, inference)
+    ident = inference.identity
+    w, h = image.width, image.height
+    wq, hq = w * V.COORD_Q, h * V.COORD_Q
     # steps 8–9: flags, tier, identity
     win_id = image.window_identity()
     out: list[Detection] = []

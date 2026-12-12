@@ -15,7 +15,7 @@ POSTPROCESS_VERSION: Final = "cv.postprocess.v1"
 MATCH_VERSION: Final = "cv.match.v2"  # v1 superseded 2026-12-05 (Stage C.1: registration gate)
 REGISTER_VERSION: Final = "cv.register.v2"
 FUSION_VERSION: Final = "cv.fusion.v1"
-EVAL_VERSION: Final = "cv.eval.v1"
+EVAL_VERSION: Final = "cv.eval.v2"  # v1 retired 2026-12-12 (AP@0.5 score domain was unstated)
 DETECTIONS_WRITER_ID: Final = "cv.detections.gpkg.det1"
 
 VERSIONS: Final[dict[str, str]] = {

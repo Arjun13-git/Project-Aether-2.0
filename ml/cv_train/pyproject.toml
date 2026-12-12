@@ -1,0 +1,35 @@
+[project]
+name = "aether-cv-train"
+version = "0.1.0"
+description = "Offline RF-DETR Small fine-tuning and ONNX export (ADR-025 §4-5). Never a serving dependency."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aether",
+    "onnx==1.23.2",
+    "onnxruntime==1.32.0",
+    "rfdetr==1.13.1",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+]
+
+[dependency-groups]
+train = ["rfdetr[train]==1.13.1"]
+
+[tool.uv]
+package = false
+default-groups = []
+# Excluded on purpose: PyAV wheels bundle an FFmpeg build whose licence is unreviewed (likely GPL; ADR-020), and the
+# roboflow SDK is a network upload client. Neither is needed for training or export from local files.
+override-dependencies = ["av; sys_platform == 'never'", "roboflow; sys_platform == 'never'"]
+
+[tool.uv.sources]
+aether = { path = "../../apps/api", editable = true }
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+# CPU wheels only: export and parity need no GPU. A GPU training build adds NVIDIA-licensed wheels, which need their
+# own licence-register rows and an owner decision first (docs/cv/STAGE-E.md).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
