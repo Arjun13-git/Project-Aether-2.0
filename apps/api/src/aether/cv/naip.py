@@ -17,8 +17,9 @@ Transport and I/O failures are retried at most ``SOURCE_READ_ATTEMPTS`` times wi
 outcome is ``cv_read_failed``. Contract refusals are never retried. The catalogue, signer and opener are injectable
 so tests run offline on tiny synthetic COGs. No NAIP pixels are committed or stored by this module.
 
-Status: implemented and tested offline. A real NAIP pixel read has **not** been performed in Stage D (licence
-condition S-L1 awaits owner confirmation; see ``docs/cv/STAGE-D.md``).
+Status: implemented and tested offline; no real NAIP pixel has been read. S-L1 owner decision recorded 2026-12-12 as
+cv.licence_admission.v1 (``docs/cv/CV-LICENCE-ADMISSION-CONTRACT.md``); the only production caller,
+``scripts/cv_dataset.py acquire``, validates that record before calling :func:`read_naip`.
 """
 
 from __future__ import annotations

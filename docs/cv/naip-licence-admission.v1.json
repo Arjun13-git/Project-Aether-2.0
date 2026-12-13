@@ -1,0 +1,222 @@
+{
+  "version": "cv.licence_admission.v1",
+  "condition": "S-L1",
+  "dataset": "USDA National Agriculture Imagery Program (NAIP) imagery, accepted as Aether's initial VHR imagery source for the building detector (cv.eval.v2), subject to the conditions recorded here",
+  "provider": "Rights holder and producer: USDA Farm Production and Conservation Business Center (FPAC-BC) Geospatial Enterprise Operations (GEO), formerly USDA FSA. Access host: Microsoft Planetary Computer (Preview). Esri is listed by the host as a processor; no Esri licence term was found",
+  "access_path": {
+    "catalogue": "https://planetarycomputer.microsoft.com/api/stac/v1",
+    "collection": "naip",
+    "asset": "image",
+    "blob_host": "naipeuwest.blob.core.windows.net",
+    "token_endpoint": "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip",
+    "token_mechanism": "Anonymous short-lived SAS token from the fixed token endpoint, passed to GDAL only as a configuration option on a /vsiaz/naip/<key> path. The token is never logged, persisted, placed in provenance or evidence, or shared (cv.source.v1 S-L5)",
+    "read_mode": "Only the admitted AOI window is read, through HTTP range reads of the cloud-optimized GeoTIFF. Whole source tiles are not copied",
+    "retention": "The admitted window is stored as a uint8 array named by its sha256 in the dataset root, outside any git repository (ADR-023, S-L3). Labels reference windows by that sha256"
+  },
+  "source_identifier": "Planetary Computer STAC collection 'naip' (items selected per cv.source.v1 §3); USDA identifier 'USDA NAIP Collection Starting 2003'",
+  "licence_statement": {
+    "source_fact": "USDA FSA Notice AP-26 states that NAIP imagery acquired since 2003 was placed in the public domain allowing unrestricted use and sharing. The current USDA catalogue record (modified 2025-07-09) labels the NAIP collection starting 2003 with the U.S. public domain label, and the USDA ISO metadata lists access constraints as none and asks that FPAC-BC GEO be credited for derived products. The Planetary Computer supplemental terms govern the service and its tokens; they state no data licence. The Planetary Computer STAC record reports license 'proprietary' with no licence link and names USDA FSA as producer and licensor",
+    "project_interpretation": "Aether reads the USDA public-domain statements as the governing statement on the imagery, and the STAC 'proprietary' field as host metadata that neither grants nor restricts rights. No source mentions machine-learning training or model weights; Aether's permission for those uses is its own interpretation of the public-domain status, not USDA wording"
+  },
+  "permissions": {
+    "local_processing": {
+      "status": "allowed",
+      "basis": "source_fact",
+      "evidence": [
+        "usda-fsa-ap26",
+        "usda-datagov-record",
+        "usda-iso-metadata",
+        "pc-sas-documentation",
+        "pc-supplemental-terms"
+      ],
+      "note": "Aether may obtain and locally process NAIP image windows through the access path above, within the Planetary Computer token terms"
+    },
+    "annotation": {
+      "status": "allowed",
+      "basis": "source_fact",
+      "evidence": [
+        "usda-fsa-ap26",
+        "usda-datagov-record"
+      ],
+      "note": "Aether's annotators may manually annotate building instances on admitted NAIP windows (cv.annotation.v2). Unrestricted use rests on the USDA public-domain statements"
+    },
+    "training": {
+      "status": "allowed_by_project_interpretation",
+      "basis": "project_interpretation",
+      "evidence": [
+        "usda-fsa-ap26",
+        "usda-datagov-record"
+      ],
+      "note": "Project interpretation of the public-domain status: admitted NAIP windows and Aether's labels may train an Aether-owned detector. USDA does not mention AI or model training"
+    },
+    "derived_weights": {
+      "status": "allowed_by_project_interpretation",
+      "basis": "project_interpretation",
+      "evidence": [
+        "usda-fsa-ap26",
+        "usda-datagov-record",
+        "usda-iso-metadata"
+      ],
+      "note": "Project interpretation: Aether may create and retain weights from its own training process, crediting FPAC-BC GEO for derived products. USDA does not mention model weights"
+    },
+    "evaluation": {
+      "status": "allowed",
+      "basis": "source_fact",
+      "evidence": [
+        "usda-fsa-ap26",
+        "usda-datagov-record",
+        "usda-iso-metadata"
+      ],
+      "note": "Aether may evaluate the detector on admitted NAIP windows and publish derived metrics, subject to cv.eval.v2 and CV-EVALUATION-PROTOCOL, with the credit for derived products"
+    },
+    "redistribution": {
+      "original_imagery": {
+        "status": "not_allowed_by_project_policy",
+        "basis": "project_policy",
+        "evidence": [],
+        "note": "Aether policy (ADR-023, S-L3): Aether does not redistribute original NAIP imagery or retained NAIP windows, including thumbnails, from the repository. This is not a claim that the rights holder prohibits redistribution"
+      },
+      "annotations": {
+        "status": "allowed_by_project_policy",
+        "basis": "project_policy",
+        "evidence": [],
+        "note": "Aether-created annotations may be redistributed with USDA attribution, subject to any restriction discovered later"
+      },
+      "model_weights": {
+        "status": "allowed_by_project_policy",
+        "basis": "project_policy",
+        "evidence": [],
+        "note": "Aether-created weights may be redistributed with USDA attribution, subject to any restriction discovered later and to the separate licences of the model code and pretrained weights"
+      },
+      "metrics": {
+        "status": "allowed_by_project_policy",
+        "basis": "project_policy",
+        "evidence": [],
+        "note": "Aether-created metrics may be published with USDA attribution, subject to any restriction discovered later"
+      },
+      "sas_tokens": {
+        "status": "not_allowed",
+        "basis": "source_fact",
+        "evidence": [
+          "pc-supplemental-terms"
+        ],
+        "note": "Planetary Computer SAS tokens are never redistributed, shared, logged, persisted or published (Planetary Computer supplemental terms; cv.source.v1 S-L5)"
+      }
+    }
+  },
+  "attribution": {
+    "credit_requested": "Farm Production and Conservation Business Center (FPAC-BC) Geospatial Enterprise Operations (GEO) Branch",
+    "credit_evidence": "usda-iso-metadata",
+    "display_string": "NAIP imagery: USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations"
+  },
+  "restrictions": [
+    "No NAIP pixel, window, thumbnail or derived raster is committed to or redistributed from the repository (ADR-023, S-L3).",
+    "SAS tokens and signed URLs are never logged, persisted, shared, transferred, sublicensed, monetized or published (S-L5; Planetary Computer supplemental terms).",
+    "Only the access path recorded here is admitted. The requester-pays AWS and Earth Search NAIP buckets are not used (S-L4).",
+    "Derived products and published metrics credit FPAC-BC GEO.",
+    "The training and derived-weight permissions are project interpretations, not statements by USDA. They are withdrawn if any source is found to restrict them.",
+    "Model weights also remain subject to the licences of the model code and any pretrained weights, recorded separately in the licence register."
+  ],
+  "residual_uncertainties": [
+    "Esri is listed by Planetary Computer as a processor of the hosted copies. No Esri licence term was found, and this record claims nothing about Esri granting or denying training or derived-work rights.",
+    "The Planetary Computer STAC record reports license 'proprietary' with no licence link. It is treated as host metadata, neither a grant nor a prohibition; no evidence shows that it is either.",
+    "FSA Notice AP-26 is a 2017 notice past its disposal date (March 1, 2018). Currency rests on the USDA catalogue record modified 2025-07-09.",
+    "The FSA NAIP program page that the STAC record links to returned HTTP 404 on 2026-12-12; no current FSA NAIP program page was read.",
+    "The Planetary Computer terms page is rendered by JavaScript. Its text was taken from the page bundle the site served, not from a rendered page.",
+    "The Microsoft Services Agreement, which the supplemental terms supplement, restricts using 'data from the AI services' to train AI (section 14.s). Whether that restriction applies to data hosted by Planetary Computer is unresolved: Planetary Computer's place in the agreement's covered-services list was not verified verbatim, and the agreement was read without capturing bytes.",
+    "Source bytes are not retained by the repository. Each sha256 identifies the bytes retrieved on the retrieval date; it cannot be re-verified from the repository, and re-retrieving a URL may return different bytes.",
+    "This record is not a legal opinion."
+  ],
+  "host_terms_reviewed": {
+    "terms_url": "https://planetarycomputer.microsoft.com/terms",
+    "title": "Supplemental Terms of Use for Microsoft Planetary Computer Previews",
+    "last_updated": "January 2023",
+    "status": "preview_service_accepted_with_risk",
+    "limitations": [
+      "The service is a Preview and may change or be discontinued at any time without notice; Microsoft does not guarantee availability.",
+      "Rate limits may apply.",
+      "Tokens expire.",
+      "Tokens are unique to the individual to whom they are issued and may not be assigned or transferred.",
+      "Tokens must not be sublicensed, distributed, shared or monetized.",
+      "Aether does not treat the service as mission-critical infrastructure; this research and development workflow accepts the Preview terms with that risk."
+    ]
+  },
+  "decision": "accepted",
+  "decision_owner": "Aether project owner (repository maintainer). Basis: the owner gave these decisions in writing on 2026-12-12 in the S-L1 instruction headed 'HUMAN OWNER DECISIONS — FREEZE THESE', which directed that they be recorded. No name, signature or legal authorisation is recorded here; the record becomes attributable to a person through the owner's own git commit that adds it",
+  "date": "2026-12-12",
+  "evidence": [
+    {
+      "id": "usda-fsa-ap26",
+      "source": "USDA Farm Service Agency, Notice AP-26, 'Identifying National Agriculture Imagery Program (NAIP) Data Rights Requirements', dated 11-27-17, disposal date March 1, 2018",
+      "url": "https://www.fsa.usda.gov/Internet/FSA_Notice/ap_26.pdf",
+      "quote": "Since the start of NAIP in 2003, all acquired imagery has been placed in public domain allowing unrestricted use and sharing of the data.",
+      "retrieved": "2026-12-12",
+      "sha256": "ed0ebd92435730bdf2d49f26e58ace2c57ea5ce42aec0fdcc1ece0256f7c1b5e",
+      "hash_note": "PDF bytes as served (HTTP 200, 32443 bytes); bytes not retained by the repository"
+    },
+    {
+      "id": "usda-datagov-record",
+      "source": "data.gov catalogue record 'National Agriculture Imagery Program (NAIP) Imagery', publisher Farm Production and Conservation Business Center, modified 2025-07-09 (raw harvested DCAT record)",
+      "url": "https://catalog.data.gov/harvest_record/63e95fb6-93d2-4c88-940a-730f02482f3a/raw",
+      "quote": "\"license\": \"https://www.usa.gov/publicdomain/label/1.0/\" ... \"identifier\": \"USDA NAIP Collection Starting 2003\" ... \"accessLevel\": \"public\"",
+      "retrieved": "2026-12-12",
+      "sha256": "45b06ce1a194f0d800cb04639d6370ce9016311c389370332f0cf60d9d520a72",
+      "hash_note": "JSON bytes as served; the quote joins three verbatim fragments with ' ... '; bytes not retained by the repository"
+    },
+    {
+      "id": "usda-iso-metadata",
+      "source": "USDA ISO 19115-2 metadata for NAIP, National Agricultural Library GeoData catalogue, contact FPAC-BC-GEO, date stamp 2025-07-09",
+      "url": "https://geodata.nal.usda.gov/geonetwork/srv/api/records/e2442795-2136-424f-afd1-291397b51c3d/formatters/xml",
+      "quote": "The Farm Production and Conservation Business Center (FPAC-BC) Geospatial Enterprise Operations (GEO) Branch asks to be credited for derived products. ... Access Constraints: None",
+      "retrieved": "2026-12-12",
+      "sha256": "db545291ffdc189ad5b8e684b319ba7f1d7f979fec518613bd073fc1234df6e5",
+      "hash_note": "XML bytes as served; quote taken from element text with whitespace normalised; ' ... ' joins two verbatim fragments; bytes not retained by the repository"
+    },
+    {
+      "id": "usda-fsa-website-policy",
+      "source": "USDA FSA website policies page, section 'Digital Rights and Copyright' (covers FSA website content generally; corroborating only)",
+      "url": "https://www.fsa.usda.gov/help/policies-and-links",
+      "quote": "Most information presented on the FSA Web site is considered public domain information. Public domain information may be freely distributed or copied, but use of appropriate byline/photo/image credits is requested.",
+      "retrieved": "2026-12-12",
+      "sha256": "65d3c03b24e1ae9c609159cb8520343d0e20a743586ee36ead9cabb8e752fd5b",
+      "hash_note": "HTML bytes as served; quote taken from tag-stripped, whitespace-normalised text; bytes not retained by the repository"
+    },
+    {
+      "id": "pc-naip-stac-collection",
+      "source": "Microsoft Planetary Computer STAC API, collection 'naip' (host metadata)",
+      "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip",
+      "quote": "\"license\":\"proprietary\" ... \"name\":\"USDA Farm Service Agency\",\"roles\":[\"producer\",\"licensor\"] ... \"name\":\"Esri\",\"roles\":[\"processor\"]",
+      "retrieved": "2026-12-12",
+      "sha256": "798ebf4414b535d816edece8efb0d29dac909702c8968431b24c25a8b5b818f7",
+      "hash_note": "JSON bytes as served; ' ... ' joins three verbatim fragments; bytes not retained by the repository"
+    },
+    {
+      "id": "pc-supplemental-terms",
+      "source": "Microsoft, 'Supplemental Terms of Use for Microsoft Planetary Computer Previews', last updated January 2023",
+      "url": "https://planetarycomputer.microsoft.com/terms",
+      "quote": "Previews are provided solely for evaluation and testing. ... Previews are not meant for production use (though such use is not prohibited) ... At any time and without notice, Microsoft may change or discontinue Previews ... Each token is unique to the individual to whom it has been issued; tokens may not be assigned or transferred to any other party. ... Tokens may not be sublicensed to, distributed to, or shared with third parties ... Tokens may not be monetized",
+      "retrieved": "2026-12-12",
+      "sha256": "7561c6c939bc5192b0667c519693785d396bd7ca09b807bc4fe56635c03873f3",
+      "hash_note": "The /terms page is a JavaScript shell; the hash is of the bundle it served, https://planetarycomputer.microsoft.com/assets/index-D002_Oaj.js, which contains the quoted text verbatim; bytes not retained by the repository"
+    },
+    {
+      "id": "pc-sas-documentation",
+      "source": "Microsoft Planetary Computer documentation 'Using Tokens for Data Access' (docs/concepts/sas.md in the microsoft/PlanetaryComputerDataCatalog repository, main branch; the terms incorporate this documentation)",
+      "url": "https://raw.githubusercontent.com/microsoft/PlanetaryComputerDataCatalog/main/docs/concepts/sas.md",
+      "quote": "The data hosted by the Planetary Computer is free for anyone to use. ... The resulting URL may then be downloaded.",
+      "retrieved": "2026-12-12",
+      "sha256": "a9fd5dfa44d83e85d12563d23ab3d3bfed04f947a6632f13ee93a30f6054eca9",
+      "hash_note": "Markdown source bytes as served; the deployed page https://planetarycomputer.microsoft.com/docs/concepts/sas/ was not captured; bytes not retained by the repository"
+    },
+    {
+      "id": "microsoft-services-agreement",
+      "source": "Microsoft Services Agreement (published July 30, 2026; effective September 30, 2026), which the Planetary Computer supplemental terms supplement",
+      "url": "https://www.microsoft.com/en-us/servicesagreement",
+      "quote": "You may not use the AI services, or data from the AI services, to create, train, or improve",
+      "retrieved": "2026-12-12",
+      "sha256": null,
+      "hash_note": "unavailable: a direct fetch returned HTTP 403; the text was read through a fetch tool that did not keep the bytes. The quoted clause is in section 14.s 'AI Services'. Whether it reaches data hosted by Planetary Computer is unresolved (see residual_uncertainties)"
+    }
+  ],
+  "not_a_legal_opinion": "This record is a project decision based on the quoted sources. It is not a legal opinion. Source facts, project interpretations and project policies are kept separate by the 'basis' of each permission."
+}

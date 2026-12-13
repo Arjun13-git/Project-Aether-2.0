@@ -5,7 +5,7 @@ Layout (always **outside** the repository; ADR-023)::
     root/tiles.json                  the tile list (one record per admitted window)
     root/images/{window_sha256}.npy  uint8 (3, H, W), exactly the admitted window
     root/labels/{window_sha256}.json ``cv.annotation.v2``
-    root/licence_admission.json      owner decision on NAIP (required for any ``usda_naip`` tile)
+    root/licence_admission.json      owner decision on NAIP, ``cv.licence_admission.v1`` (required for any ``usda_naip`` tile)
 
 ``build_manifest`` re-admits every stored window through the unchanged ``cv.source.v1`` checks, parses every label and
 runs every check. One error means no manifest. The sha256 of the canonical manifest is the dataset version.
@@ -20,7 +20,6 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -31,6 +30,7 @@ from aether.cv import versions as V
 from aether.cv.annotation import ANNOTATION_VERSION, CLASS, DatasetError, Label, agreement, is_ignored, parse_label
 from aether.cv.canonical import canonical_bytes, sha256_hex
 from aether.cv.errors import CvRefused
+from aether.cv.licence_admission import parse_licence_admission
 from aether.cv.source import SourceCandidate, SourceImage, admit_source
 
 DATASET_MANIFEST_VERSION: Final = "cv.dataset_manifest.v2"  # v2 (2026-12-12): per-row GSD, bounds, adjudication
@@ -109,34 +109,17 @@ class Dataset:
 
 
 def require_licence_admission(root: Path) -> dict[str, Any]:
-    """The owner's recorded decision that NAIP may be used (S-L1). Absent, blank or undecided → no NAIP."""
+    """The owner's recorded S-L1 decision, ``cv.licence_admission.v1``. Absent, malformed or not accepted → no NAIP."""
     path = root / "licence_admission.json"
     if not path.is_file():
-        raise DatasetError("licence_not_admitted", "S-L1: no owner licence decision is recorded; NAIP pixels may not be used")
+        raise DatasetError(
+            "licence_not_admitted", "S-L1: the dataset root holds no cv.licence_admission.v1 record; NAIP pixels may not be used"
+        )
     try:
         d = json.loads(path.read_bytes())
     except (UnicodeDecodeError, ValueError):
         raise DatasetError("licence_not_admitted", "S-L1 record is not JSON") from None
-    text = ("accepted_by", "date", "statement", "host_terms_reviewed")
-    ok = (
-        isinstance(d, dict)
-        and set(d) == {"condition", "decision", "evidence", *text}
-        and d["condition"] == "S-L1"
-        and d["decision"] == "accepted"
-        and all(isinstance(d[k], str) and d[k].strip() for k in text)
-        and isinstance(d["evidence"], list)
-        and bool(d["evidence"])
-        and all(isinstance(e, dict) and set(e) == {"url", "quote"} for e in d["evidence"])
-        and all(str(v).strip() for e in d["evidence"] for v in e.values())
-    )
-    if ok:
-        try:
-            date.fromisoformat(d["date"])
-        except ValueError:
-            ok = False
-    if not ok:
-        raise DatasetError("licence_not_admitted", "S-L1 record is incomplete or the decision is not 'accepted'")
-    return dict(d)
+    return parse_licence_admission(d)
 
 
 # --- storage ------------------------------------------------------------------------------------------------

@@ -87,7 +87,7 @@ A failed outcome produces no detection evidence. It produces a `cv_source_image`
 | Measurements | `cv_gsd_x`, `cv_gsd_y` (m); `cv_window_width_px`, `cv_window_height_px` (px); `cv_inspectable_area` (m², pixel count × pixel area in the item's UTM CRS with the C3 §7 areal scale factor); `aoi_area` (referenced, not recomputed) |
 | `artifact_ids` | The window artifact (sha256) |
 | `geometry` | The window footprint (EPSG:4326) |
-| `attribution` | Provisional: `"NAIP imagery: USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations"`. This is the credit requested by FSA website policy as quoted in the Earth Engine catalogue. It becomes final when S-L1 is met |
+| `attribution` | `"NAIP imagery: USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations"`. Originally provisional (from FSA website policy as quoted in the Earth Engine catalogue), final since S-L1 was met. The verbatim USDA credit wording is recorded separately in the admission record (`attribution.credit_requested`) |
 
 ## 9. Run identity
 
@@ -129,4 +129,4 @@ A failed outcome produces no detection evidence. It produces a `cv_source_image`
   - A malformed catalogue response gives `cv_read_failed`; a non-`naip` item gives `cv_source_not_allowed`.
   - Transport failures get at most 3 attempts with the C1 back-off (1 s, 2 s).
 - **§5 storage.** Storing real windows as content-addressed artifacts needs an additive artifact kind and is **not built in Stage D**. Until it exists, persisting a non-synthetic run is refused (`cv_source_not_allowed`), so no real-source evidence can exist without its window artifact.
-- **S-L1.** Evidence is recorded in the licence register (FSA Notice AP-26 and the USDA data.gov record), but owner confirmation is pending. No real NAIP pixel has been read; all adapter tests use tiny synthetic GeoTIFFs written at test time.
+- **S-L1 (authoritative current status).** S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1. Record `docs/cv/naip-licence-admission.v1.json`; contract CV-LICENCE-ADMISSION-CONTRACT. The USDA statements are quoted there by URL, retrieval date and hash. No real NAIP pixel has been read; all adapter tests use tiny synthetic GeoTIFFs written at test time.

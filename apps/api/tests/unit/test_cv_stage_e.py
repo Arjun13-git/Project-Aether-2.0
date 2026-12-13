@@ -322,18 +322,20 @@ def test_the_dataset_cannot_live_inside_a_repository() -> None:
 
 # --- S-L1 ---------------------------------------------------------------------------------------------------
 
-ADMISSION = {
-    "condition": "S-L1",
-    "decision": "accepted",
-    "accepted_by": "test owner",
-    "date": "2026-01-01",
-    "statement": "test only",
-    "host_terms_reviewed": "test only",
-    "evidence": [{"url": "https://example.invalid", "quote": "test only"}],
-}
+ADMISSION: dict[str, Any] = json.loads((REPO / "docs/cv/naip-licence-admission.v1.json").read_text())
 
 
-@pytest.mark.parametrize("over", [None, {"decision": "pending"}, {"accepted_by": " "}, {"evidence": []}, {"date": "x"}])
+@pytest.mark.parametrize(
+    "over",
+    [
+        None,
+        {"decision": "pending"},
+        {"decision_owner": " "},
+        {"evidence": []},
+        {"date": "x"},
+        {"version": "cv.licence_admission.v0"},
+    ],
+)
 def test_naip_is_refused_without_a_complete_owner_decision(root: Path, over: dict[str, Any] | None, monkeypatch: Any) -> None:
     _edit_tiles(root, lambda t: [r.update(source="usda_naip", item_id="ca_m_test") for r in t])
     if over is not None:

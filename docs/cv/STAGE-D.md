@@ -147,6 +147,7 @@ The model hash depends on the `onnx` serialiser version. It is pinned through `u
   - no real NAIP pixel has been read through `GdalAzureOpener`;
   - S-L1 evidence (FSA Notice AP-26; USDA data.gov public-domain label) is recorded in the licence register, but **owner confirmation is pending**;
   - the first real read must follow that confirmation.
+  - *Historical (Stage D state); superseded: S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1 (`docs/cv/CV-LICENCE-ADMISSION-CONTRACT.md`).*
 
 ## Limitations
 

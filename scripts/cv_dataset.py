@@ -2,7 +2,7 @@
 
 Usage:  uv run --project apps/api python scripts/cv_dataset.py COMMAND --root /path/outside/the/repo …
 
-  acquire      read one NAIP window (refused until the owner's S-L1 decision is recorded in the dataset root)
+  acquire      read one NAIP window (refused unless the dataset root holds a valid cv.licence_admission.v1 record)
   export-png   lossless PNG of every window, for drawing boxes in any annotation tool
   import-coco  two people's COCO exports → label files; their disagreements are listed for adjudication
   check        run every quality and leakage check and print the report

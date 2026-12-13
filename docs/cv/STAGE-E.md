@@ -4,7 +4,7 @@
 
 > **Status: tooling implemented and tested synthetically. Waiting for human decisions and labels.**
 >
-> - **NAIP licence condition S-L1: owner confirmation pending.** No real NAIP pixel has been read.
+> - **S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1.** This is the authoritative S-L1 status for Stage E: record `docs/cv/naip-licence-admission.v1.json`, basis in §"S-L1 admission, 2026-12-12" below. No real NAIP pixel has been read yet.
 > - **Project-owned labels: NOT AVAILABLE.** No person has labelled anything.
 > - **Production RF-DETR model: NOT AVAILABLE.** No weights were downloaded and nothing was trained on real data.
 > - **CV-E4: NOT STARTED.** No detector quality result exists.
@@ -13,7 +13,7 @@
 
 | Gate | Implemented | Tested synthetically | Real data | Scientifically evaluated |
 |---|---|---|---|---|
-| E0 licence | Yes: refused without an owner record | Yes | **Blocked** (S-L1, host terms) | n/a |
+| E0 licence | Yes: refused without a valid `cv.licence_admission.v1` record | Yes | Decision recorded (see the status above); no pixels read yet | n/a |
 | E1 annotation | Yes: spec is a draft | Yes | **Blocked** (two people) | n/a |
 | E2 dataset | Yes | Yes | No | n/a |
 | E3 training | Yes | One-epoch CPU smoke run, random weights | No | No |
@@ -34,7 +34,7 @@
 
 ## Guarantees in code
 
-- **Licence.** `acquire`, `check` and `build` refuse NAIP until `licence_admission.json` holds a complete owner decision. The check runs before any network access or pixel read.
+- **Licence.** `acquire`, `check` and `build` refuse NAIP until `licence_admission.json` holds a valid `cv.licence_admission.v1` record (CV-LICENCE-ADMISSION-CONTRACT). The check runs before any network access or pixel read.
 - **Labels.** Nothing is repaired. Missing, malformed, duplicate, out-of-bounds, single-person or undecided labels block the manifest.
 - **Leakage.** Whole 2 km blocks per split, at least one block between test and train/val, a test year absent from train/val. Tiles may not straddle blocks or overlap.
 - **Test split.** It opens only for the frozen dataset, model, threshold and versions, and only once the postprocess version implements that threshold. Every run is logged.
@@ -87,9 +87,11 @@ The GeoPackages, synthetic `model_sha256` (`7d8d8b81…d35d`) and input tensors 
 
 Fusion evidence from a synthetic ONNX test model lacked `cv_synthetic_detector` (Stage D). It is now marked. Stage C hashes are unchanged; in the Stage D CV-E2 table only the evidence bundle hash changes.
 
-## Real-data pass, 2026-12-12: stopped at E0
+## Real-data pass, 2026-12-12: stopped at E0 (historical; superseded)
 
-**S-L1 is unresolved, so no real NAIP pixel was fetched, stored, labelled or evaluated.** No licence admission record was created.
+> **Historical record.** This section describes the state before the owner decision and is superseded by "S-L1 admission, 2026-12-12" below. It is kept unchanged as the record of that attempt.
+
+**At that time S-L1 was unresolved, so no real NAIP pixel was fetched, stored, labelled or evaluated.** No licence admission record was created.
 
 Evidence sought on 2026-12-12 (automated fetch; none of it amounts to an admission):
 
@@ -102,7 +104,7 @@ Evidence sought on 2026-12-12 (automated fetch; none of it amounts to an admissi
 | usda.gov policies | HTTP 403 |
 | data.gov NAIP record (USGS-published) | No licence or rights field; "Access Level: public". Secondary, not a licence |
 
-What S-L1 still needs is a person who can read these pages in a browser:
+What S-L1 then still needed (since done; see below) was a person who could read these pages:
 - the primary FSA public-domain and credit statement (and whether FSA Notice AP-26 / the NAIP information sheet applies);
 - the Planetary Computer terms for the STAC and SAS-token access path;
 - an owner decision recorded in `licence_admission.json` in the dataset root.
@@ -116,8 +118,8 @@ That decision must cover local processing, annotation, training, derived weights
 
 ## Decisions needed from the owner
 
-1. **S-L1:** do FSA Notice AP-26 and the data.gov record suffice?
-2. **Planetary Computer terms of use.** The licence register requires a review before the first real read. The page could not be read automatically.
+1. ~~S-L1~~ decided 2026-12-12: see the section below and `docs/cv/naip-licence-admission.v1.json`.
+2. ~~Planetary Computer terms of use~~ reviewed 2026-12-12 (supplemental terms, January 2023): Preview accepted with risk, recorded in the S-L1 record.
 3. ~~`cv.detector.v2`~~ implemented 2026-12-12 (above). Review it before training.
 4. ~~Evaluation definitions~~ frozen 2026-12-12. AOI-edge scope (CV-EVALUATION-PROTOCOL §5.2, from postprocess step 6), registration false-pass and false-abort definitions and denominators (§5.3), AP floor and COCO baseline (`cv.eval.v2`). No acceptance threshold: CV-E4 is a reporting gate.
 5. ~~Annotation rules~~ frozen 2026-12-12 (CV-ANNOTATION-SPEC §0 and §7), including the third-person adjudicator. Inter-annotator agreement is reported with no minimum.
@@ -127,3 +129,23 @@ That decision must cover local processing, annotation, training, derived weights
 
 - Storage of real windows as artifacts. It needs an additive migration, and real-source runs are refused at persistence until then.
 - The `cv_source_image` refusal record (source contract §7).
+
+## S-L1 admission, 2026-12-12
+
+- **Evidence.** The primary sources were retrieved directly on 2026-12-12, and each record entry carries the SHA-256 of the bytes retrieved:
+  - USDA FSA Notice AP-26;
+  - the USDA data.gov record (public-domain label, modified 2025-07-09);
+  - the USDA ISO metadata (access constraints none; credit FPAC-BC GEO for derived products);
+  - the Planetary Computer supplemental terms (January 2023);
+  - the token documentation and the NAIP STAC record.
+
+  The Microsoft Services Agreement has no hash and says why.
+- **Schema.** The earlier record format could not hold a decision per operation. It was replaced by `cv.licence_admission.v1` (`aether/cv/licence_admission.py`, CV-LICENCE-ADMISSION-CONTRACT), which fails closed.
+- **Decision.** The owner admitted NAIP through Planetary Computer.
+  - Local processing, annotation and evaluation are allowed.
+  - Training and derived weights are allowed **by project interpretation**; USDA does not mention them.
+  - Original imagery is not redistributed (Aether policy).
+  - Aether's annotations, weights and metrics may be, with credit.
+  - SAS tokens never are.
+  - The Preview service is accepted with risk.
+- **Not done.** No imagery was downloaded, no window stored, no label drawn, nothing trained.
