@@ -129,9 +129,14 @@ def _strings(obj: Any) -> Iterator[str]:
         for k, v in obj.items():
             yield str(k)
             yield from _strings(v)
-    elif isinstance(obj, list):
+    elif isinstance(obj, (list, tuple)):
         for v in obj:
             yield from _strings(v)
+
+
+def contains_secret(obj: Any) -> bool:
+    """True if any key or string value anywhere in ``obj`` looks like a SAS token, signed URL or credential (S-L5)."""
+    return any(_SECRET.search(s) for s in _strings(obj))
 
 
 def _permission(v: Any, what: str, evidence_ids: set[str]) -> None:

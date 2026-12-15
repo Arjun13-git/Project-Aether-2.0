@@ -17,7 +17,8 @@ Transport and I/O failures are retried at most ``SOURCE_READ_ATTEMPTS`` times wi
 outcome is ``cv_read_failed``. Contract refusals are never retried. The catalogue, signer and opener are injectable
 so tests run offline on tiny synthetic COGs. No NAIP pixels are committed or stored by this module.
 
-Status: implemented and tested offline; no real NAIP pixel has been read. S-L1 owner decision recorded 2026-12-12 as
+Status: implemented and tested offline; first real reads 2026-12-13 (17 Stage E dataset windows, stored outside git by
+``scripts/cv_dataset.py acquire``). S-L1 owner decision recorded 2026-12-12 as
 cv.licence_admission.v1 (``docs/cv/CV-LICENCE-ADMISSION-CONTRACT.md``); the only production caller,
 ``scripts/cv_dataset.py acquire``, validates that record before calling :func:`read_naip`.
 """
@@ -369,6 +370,14 @@ def read_naip(
             return admit_source(candidate_from(chosen, ds, naip_year, record), geom)
 
     image = transport(read_once)
+    bbox = chosen.get("bbox")
+    item_bbox = (
+        [float(v) for v in bbox]
+        if isinstance(bbox, list)
+        and len(bbox) == 4
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v) for v in bbox)
+        else None
+    )
     search_step = {
         "kind": "cv_source_search",
         "stac_api": V.PC_STAC_API,
@@ -377,11 +386,13 @@ def read_naip(
         "returned_item_ids": sorted(str(f["id"]) for f in features),
         "candidate_item_ids": candidates,
         "chosen_item_id": image.item_id,
+        "chosen_item_bbox_4326": item_bbox,  # the item's STAC bbox as supplied (source bounds); None if malformed
         "rule": "single item covering the AOI; lexicographically smallest id",
         "licence_as_supplied": licence,
     }
     read_step = image.provenance() | {
         "access": "planetary_computer_sas_vsiaz",
+        "asset_key": V.NAIP_ASSET_KEY,
         "gdal_version": rasterio.__gdal_version__,
         "failed_attempts": attempts[read_failures_before:],
     }

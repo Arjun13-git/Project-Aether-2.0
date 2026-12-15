@@ -30,7 +30,7 @@ from aether.cv import versions as V
 from aether.cv.annotation import ANNOTATION_VERSION, CLASS, DatasetError, Label, agreement, is_ignored, parse_label
 from aether.cv.canonical import canonical_bytes, sha256_hex
 from aether.cv.errors import CvRefused
-from aether.cv.licence_admission import parse_licence_admission
+from aether.cv.licence_admission import contains_secret, parse_licence_admission
 from aether.cv.source import SourceCandidate, SourceImage, admit_source
 
 DATASET_MANIFEST_VERSION: Final = "cv.dataset_manifest.v2"  # v2 (2026-12-12): per-row GSD, bounds, adjudication
@@ -332,6 +332,108 @@ def inspect(root: Path) -> tuple[list[Tile], dict[str, Any]]:
     for code, msg in split_errors([(str(t.record["window_sha256"]), t.split, t.block, t.year) for t in good]):
         fail("*", code, msg)
     return good, _report(records, good, errors)
+
+
+_PROVENANCE_MATCH: Final = ("item_id", "split", "window_sha256", "crs_epsg", "naip_year")
+
+
+def preflight(root: Path) -> dict[str, Any]:
+    """Every label-independent check, for a dataset that is not labelled yet (``cv.dataset_preflight.v1``).
+
+    Re-admits each stored window, cross-checks its acquisition provenance (real tiles), and runs the duplicate,
+    overlap, block and held-out-year checks that :func:`inspect` applies only to labelled tiles. Changes nothing.
+    """
+    root = require_outside_git(root)
+    records = sorted(_read_tiles(root), key=lambda r: str(r["window_sha256"]))
+    errors: list[dict[str, str]] = []
+
+    def fail(tile: str, code: str, msg: str) -> None:
+        errors.append({"tile": tile, "code": code, "message": msg})
+
+    for sha, n in sorted(Counter(str(r["window_sha256"]) for r in records).items()):
+        if n > 1:
+            fail(sha, "window_duplicate", f"listed {n} times")
+    lic_sha = None
+    if any(r["source"] == "usda_naip" for r in records):
+        try:
+            lic_sha = sha256_hex(canonical_bytes(require_licence_admission(root)))
+        except DatasetError as exc:
+            # S-L1 is checked before any stored pixel is opened; the report keeps its full shape.
+            return {
+                "report_version": "cv.dataset_preflight.v1",
+                "status": "rejected",
+                "tiles_listed": len(records),
+                "tiles_valid": 0,
+                "labels_present": 0,
+                "licence_admission_sha256": None,
+                "held_out_years": [],
+                "tiles": [],
+                "errors": [{"tile": "*", "code": exc.code, "message": str(exc)}],
+            }
+    if len({r["source"] for r in records}) > 1:
+        fail("*", "source_mixed", "synthetic and real tiles may not share a dataset")
+    ok: list[tuple[Mapping[str, Any], SourceImage, Block]] = []
+    for r in records:
+        sha = str(r["window_sha256"])
+        try:
+            if r["split"] not in SPLITS:
+                raise DatasetError("split_invalid", f"unknown split {r['split']!r}")
+            image = _load_image(root, r)
+            block = block_of(image)
+            if image.source == "usda_naip":
+                path = root / "provenance" / f"{sha}.json"
+                if not path.is_file():
+                    raise DatasetError("provenance_missing", "no acquisition provenance for this window")
+                try:
+                    steps = json.loads(path.read_bytes())
+                except (UnicodeDecodeError, ValueError):
+                    raise DatasetError("provenance_malformed", "acquisition provenance is not JSON") from None
+                if not isinstance(steps, list):
+                    raise DatasetError("provenance_malformed", "acquisition provenance must be a list of steps")
+                if contains_secret(steps):
+                    raise DatasetError("secret_in_provenance", "provenance holds credential material")
+                acq = [s for s in steps if isinstance(s, dict) and s.get("kind") == "cv_dataset_acquisition"]
+                want = {k: r[k] for k in _PROVENANCE_MATCH} | {"block_id": block.id, "licence_admission_sha256": lic_sha}
+                if len(acq) != 1 or any(acq[0].get(k) != v for k, v in want.items()):
+                    raise DatasetError("provenance_mismatch", "acquisition provenance disagrees with the tile record")
+            ok.append((r, image, block))
+        except DatasetError as exc:
+            fail(sha, exc.code, str(exc))
+    listed = {str(r["window_sha256"]) for r in records}
+    for p in sorted((root / "provenance").glob("*.json")) if (root / "provenance").is_dir() else []:
+        if p.stem not in listed:
+            fail(p.stem, "provenance_orphan", "provenance without a listed window")
+    for i, (rec, im, _) in enumerate(ok):
+        for u, jm, _ in ok[i + 1 :]:
+            if (im.item_id, im.crs_epsg) == (jm.item_id, jm.crs_epsg) and im.aoi_item.intersection(jm.aoi_item).area > 0:
+                fail(str(rec["window_sha256"]), "window_overlap", f"overlaps {str(u['window_sha256'])[:12]} in the same item")
+    for code, msg in split_errors([(str(r["window_sha256"]), str(r["split"]), b, im.acquisition_date.year) for r, im, b in ok]):
+        fail("*", code, msg)
+    tv = {im.acquisition_date.year for r, im, _ in ok if r["split"] in ("train", "val")}
+    return {
+        "report_version": "cv.dataset_preflight.v1",
+        "status": "rejected" if errors else "passed",
+        "tiles_listed": len(records),
+        "tiles_valid": len(ok),
+        "labels_present": sum((root / "labels" / f"{s}.json").is_file() for s in listed),
+        "licence_admission_sha256": lic_sha,
+        "held_out_years": sorted({im.acquisition_date.year for r, im, _ in ok if r["split"] == "test"} - tv),
+        "tiles": [
+            {
+                "window_sha256": str(r["window_sha256"]),
+                "item_id": im.item_id,
+                "acquisition": im.acquisition_date.isoformat(),
+                "crs_epsg": im.crs_epsg,
+                "gsd_m": [im.gsd_x, im.gsd_y],
+                "width": im.width,
+                "height": im.height,
+                "block_id": b.id,
+                "split": str(r["split"]),
+            }
+            for r, im, b in ok
+        ],
+        "errors": sorted(errors, key=lambda e: (e["tile"], e["code"], e["message"])),
+    }
 
 
 def _report(records: Sequence[Mapping[str, Any]], good: Sequence[Tile], errors: list[dict[str, str]]) -> dict[str, Any]:

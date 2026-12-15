@@ -4,7 +4,8 @@
 
 > **Status: tooling implemented and tested synthetically. Waiting for human decisions and labels.**
 >
-> - **S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1.** This is the authoritative S-L1 status for Stage E: record `docs/cv/naip-licence-admission.v1.json`, basis in §"S-L1 admission, 2026-12-12" below. No real NAIP pixel has been read yet.
+> - **S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1.** This is the authoritative S-L1 status for Stage E: record `docs/cv/naip-licence-admission.v1.json`, basis in §"S-L1 admission, 2026-12-12" below.
+> - **Real NAIP pilot: 17 windows acquired 2026-12-13** outside git (§"Pilot acquisition, 2026-12-13"). Provenance verified, every window reproduced byte for byte; annotation package ready. **HUMAN ANNOTATION NOT YET PERFORMED.**
 > - **Project-owned labels: NOT AVAILABLE.** No person has labelled anything.
 > - **Production RF-DETR model: NOT AVAILABLE.** No weights were downloaded and nothing was trained on real data.
 > - **CV-E4: NOT STARTED.** No detector quality result exists.
@@ -13,9 +14,9 @@
 
 | Gate | Implemented | Tested synthetically | Real data | Scientifically evaluated |
 |---|---|---|---|---|
-| E0 licence | Yes: refused without a valid `cv.licence_admission.v1` record | Yes | Decision recorded (see the status above); no pixels read yet | n/a |
-| E1 annotation | Yes: spec is a draft | Yes | **Blocked** (two people) | n/a |
-| E2 dataset | Yes | Yes | No | n/a |
+| E0 licence | Yes: refused without a valid `cv.licence_admission.v1` record | Yes | Decision recorded; 17 pilot windows acquired under it (2026-12-13) | n/a |
+| E1 annotation | Yes: spec frozen 2026-12-12; annotator package (`package`) | Yes | Package for 17 windows ready; **no person has labelled anything** (needs three people) | n/a |
+| E2 dataset | Yes; label-free `preflight` | Yes | Pilot preflight passed (17 windows); the `cv.dataset_manifest.v2` manifest needs labels and does not exist | n/a |
 | E3 training | Yes | One-epoch CPU smoke run, random weights | No | No |
 | E4 ONNX export | Yes | Real graph, random weights | No trained model | No |
 | E5 production manifest | Yes: written only if every export check passes | Not exercised | No | No |
@@ -127,7 +128,7 @@ That decision must cover local processing, annotation, training, derived weights
 
 ## Not built
 
-- Storage of real windows as artifacts. It needs an additive migration, and real-source runs are refused at persistence until then.
+- Storage of real windows as **evidence artifacts** (ADR-018) for real CV runs (E7). It needs an additive migration, and real-source runs are refused at persistence until then. The training dataset does not need it: its windows live in the dataset root outside git (`aether/cv/dataset.py`, ADR-023), content-addressed by `window_sha256`, with per-window provenance.
 - The `cv_source_image` refusal record (source contract §7).
 
 ## S-L1 admission, 2026-12-12
@@ -148,4 +149,92 @@ That decision must cover local processing, annotation, training, derived weights
   - Aether's annotations, weights and metrics may be, with credit.
   - SAS tokens never are.
   - The Preview service is accepted with risk.
-- **Not done.** No imagery was downloaded, no window stored, no label drawn, nothing trained.
+- **Not done (at the time of the decision).** No imagery was downloaded, no window stored, no label drawn, nothing trained. Superseded for acquisition by §"Pilot acquisition, 2026-12-13".
+
+## Pilot acquisition, 2026-12-13
+
+**Annotation gate (2026-12-13).**
+- **Package frozen:** `cv.annotation.v2`, package manifest sha256 `fc37040433bd6f190d96ed8fa82f7bbba554414428bda0a9b36defb7f8eb40a5`.
+- **No labels yet:** no label may be generated, inferred or model-assisted. Each window needs two independent human passes, pseudonymous IDs, UTC times, and a third-person adjudicator with a written decision for every disagreement.
+- **Manifest:** `cv.dataset_manifest.v2` is built only after all 17 windows hold valid, adjudicated labels, and only after `check` and `audit` pass.
+
+**What exists:** 17 real NAIP RGB windows, their provenance and an annotator package, in a dataset root **outside git**. The repository holds no pixel, label or model. **HUMAN ANNOTATION NOT YET PERFORMED**, so no label, agreement figure, dataset manifest or metric exists.
+
+**Pre-registered design** (`pilot_design.json` in the dataset root, sha256 `5c437a26f982f4ad476a48c42cbdc50b86a994e9bb34b7a1f04870c74f8e49a2`).
+- Written from catalogue **metadata only**, before any pixel was read. Nothing about image content, labels or any model informed it.
+- **Sites.** 18 civilian sites chosen by land-use type:
+  - dense urban, suburban, rural residential, industrial/commercial and mixed vegetation/built;
+  - 4 hard-negative areas: greenhouses, a solar farm, a container yard, a large parking area.
+- **One recorded drop:** Gwinnett, GA. Its eligible items span two UTM zones, so it has no single block identity. No substitute was taken.
+- **AOI.** A 300 m square around the site point, shifted (never shrunk) to lie at least 10 m inside one 2 km block. This is an untuned pilot choice, so each window is 565 × 565 px with the 32 px margin.
+- **Eligible years.** The item `gsd` is in [0.55, 0.65], and the `cv.source.v1` single-item rule selects an item covering the AOI.
+- **Split.** Hard-negative sites go to `test_hard_negative`. The rest go through `propose_splits` (salt `aether-naip-pilot-v1`, test 0.2, val 0.2).
+- **Year.** Train and val take the earliest eligible year; test and hard negatives take the latest. The design is refused unless every test year is absent from train and val.
+- **Pilot parameters frozen 2026-12-13.** These are **owner-approved parameters for this pilot dataset only**, not globally frozen evaluation protocol values; `cv.eval.v2` is unchanged. They are recorded in `pilot_parameters.json` in the dataset root, which is bound to the design, `tiles.json` and the package manifest by sha256. The basis is the owner's instruction of 2026-12-13; no name or signature is recorded.
+
+  | Parameter | Value |
+  |---|---|
+  | Split salt | `aether-naip-pilot-v1` |
+  | Validation fraction | 0.20 |
+  | Test fraction | 0.20 |
+  | AOI | 300 m square |
+  | Train/val year | earliest eligible year |
+  | Test year | latest eligible year |
+  | Hard-negative sites | forced into `test_hard_negative` |
+
+**Result.**
+- **Splits.** All 17 designed windows were acquired: train 8, val 2, test 3, test_hard_negative 4.
+- **Years.** Train/val 2017–2019; test 2021, 2024, 2025 (all held out); hard negatives 2023–2025.
+- **Pixels.** Every window is 0.6 m × 0.6 m, `uint8`, 3 bands, 565 × 565 px, with 0 nodata pixels.
+
+| Site | Split | Acquired | Item | Block | `window_sha256` |
+|---|---|---|---|---|---|
+| Dense urban, Philadelphia PA ¹ | train | 2019-07-26 | `nj_m_3907507_se_18_060_20190726_20191209` | `26918:242:2209` | `b6c618d9ff7c6217b2ffa6ae406108d7c127dc475d73c0071dd3b8b525daf439` |
+| Dense urban, Chicago IL | test | 2025-08-03 | `il_m_4108703_sw_16_060_20250803` | `26916:220:2320` | `63443766653681d06bc57066ee3f1235d44e6a9849a6b9f303ba2d4b4e1cc8ff` |
+| Suburban, Gilbert AZ | train | 2017-06-04 | `az_m_3311142_ne_12_.6_20170604_20171128` | `26912:214:1844` | `173ba0f7b1b5908ac4a50a65420f654309b610fc71b1d5a22c504a1fd023fee4` |
+| Suburban, Dublin OH | train | 2019-10-13 | `oh_m_4008364_nw_17_060_20191013_20200107` | `26917:159:2220` | `a0491710f82a254fdc0a5f498a59dcec6d301c02ed6e4e23cebd50df68b2b0cf` |
+| Rural residential, Story County IA | train | 2019-08-23 | `ia_m_4109302_ne_15_060_20190823_20191105` | `26915:218:2325` | `ee49229d3d59cec7e20669a2e80496ca210fc93e10ee0ec2451a3fa77d9bdf91` |
+| Rural residential, VT | test | 2021-09-20 | `vt_m_4407244_sw_18_060_20210920` | `26918:345:2453` | `548a3266f8e6ab69c48ee0a82572242026a4fed0d2706dae41f92cb5226d37cf` |
+| Small town, Hays KS | train | 2019-07-11 | `ks_m_3809906_sw_14_060_20190711_20191001` | `26914:236:2151` | `b6948d50418fbfea3fb49e51f10429adbf9fc325bd883fd4909909fe10fcc4dc` |
+| Industrial, Houston TX | train | 2018-12-04 | `tx_m_2909514_sw_15_060_20181204_20190428` | `26915:137:1649` | `2c2e3e69a78a9eef5ba794a8f5655fb7a8aba4fc567ab396ba6a7f52ba4c9c2b` |
+| Commercial, Dallas TX | train | 2018-11-26 | `tx_m_3209602_se_14_060_20181126_20190301` | `26914:354:1822` | `f6b2b8dd640f8d5051f0c13254c51422a89c348a75b44fa855749c918e92686d` |
+| Mixed vegetation/built, Raleigh NC | train | 2018-08-27 | `nc_m_3507811_ne_17_060_20180827_20190210` | `26917:354:1984` | `6483d31134d3fee569578403b330a650c423083f01854b1114ca4e7316488869` |
+| Mixed vegetation/built, Portland OR | test | 2024-07-08 | `or_m_4512236_nw_10_060_20240708` | `26910:264:2518` | `3f3d7dcd29c9d813cc65584078f4374324ebc990f223590e105e83079f9e0a4f` |
+| Desert residential, Albuquerque NM | val | 2018-05-28 | `nm_m_3510660_ne_13_060_20180528_20190427` | `26913:179:1942` | `407acfef183b1fe69f9fce28b783e2f5a2971d3519013022d91e1fe513c30994` |
+| Mountain town, Durango CO | val | 2019-09-09 | `co_m_3710741_se_13_060_20190909_20191120` | `26913:122:2064` | `e142184309f6b08f77bd7e8ccd8d0f7f6689c5b32d2c489018950634c2fd0e71` |
+| Hard negative: greenhouses, Oxnard CA | test_hard_negative | 2024-07-28 | `ca_m_3411956_nw_11_060_20240728` | `26911:153:1893` | `83205815589999a85c9683f6a252e3df2f02b0bd1e4e5a22b76b3c1a8ac8952f` |
+| Hard negative: solar farm, Boulder City NV | test_hard_negative | 2024-05-16 | `nv_m_3511409_sw_11_060_20240516` | `26911:341:1981` | `83480cab622ae4b3c25857a9240a9fafdd3645ba702497eb713408c0511b8ed1` |
+| Hard negative: container yard, Savannah GA | test_hard_negative | 2023-10-17 | `ga_m_3208163_ne_17_060_20231017_20240103` | `26917:242:1776` | `2836120a837bbaf8b544aea1fa8778a6b2a378b2432aa5a82fa51e96a7f16f9f` |
+| Hard negative: parking, Bloomington MN | test_hard_negative | 2025-09-16 | `mn_m_4409315_nw_15_060_20250916` | `26915:240:2483` | `776208b671bd39f7eb5f54ce3978a6c02060fa4cc5fb61edc52c2b48ea7def84` |
+
+¹ Two 2019 items cover this AOI (NJ and PA state tiles). The `cv.source.v1` single-item rule picks the lexicographically smallest ID; both candidates are recorded in provenance.
+
+**Verification.**
+- **Gate.** Every read went through `acquire`, which validates `cv.licence_admission.v1` first. Every window records licence sha256 `bedd28e903790283f45e0691c1d6ab7b832bed68e11e2e887b429e5dc263b921`.
+- **Reproducibility.**
+  - `acquire` reads each window twice, with independent tokens, and stores nothing unless the bytes and metadata are identical.
+  - A third read, later the same day in a separate process, matched for 17 of 17 windows.
+- **Provenance.** Per window: the adapter's `cv_source_search` (with the item bbox) and `cv_source_read` (href without query, asset key), plus `cv_dataset_acquisition`, which records:
+  - contract and licence versions and hashes;
+  - acquisition date and year, CRS, transform, GSD, window bounds;
+  - block, split, access path and the time of acquisition.
+- **Secrets.** No token, signed URL or credential appears in any file (pattern scan of every JSON file in the root).
+- **Preflight** (`cv.dataset_preflight.v1`, label-free): passed, 0 errors. It checks windows re-admitted under `cv.source.v1`, provenance cross-checks, duplicates, overlaps, block separation, splits and held-out years.
+- **Manifest builder.** It refuses the dataset until every window has a complete two-person, third-adjudicator label. This is correct: no manifest and no dataset version exist yet.
+
+**Annotator package** (`annotation_package/`, manifest sha256 `fc37040433bd6f190d96ed8fa82f7bbba554414428bda0a9b36defb7f8eb40a5`).
+- **Contents:** 17 lossless PNGs named by `window_sha256`, with no georeference; an empty COCO template (images and categories only); `INSTRUCTIONS.md`, byte-identical to CV-ANNOTATION-SPEC (`cv.annotation.v2`).
+- **Not included:** split, location, item ID, model output, footprint or any other label.
+- **Import guard.** `import-coco` refuses an annotation carrying a model `score`.
+
+**Tooling added for this step** (additive; no contract value changed).
+- `acquire` now:
+  - rereads each window and compares the reads;
+  - refuses a tile that straddles blocks before storing;
+  - refuses provenance containing credential material;
+  - writes the `cv_dataset_acquisition` record.
+- The adapter's search step records the item bbox, and its read step the asset key.
+- New CLI commands: `preflight` and `package`.
+- **Pre-commit audit repairs:**
+  - `preflight` always returns a full report: a bad licence record or malformed provenance (`provenance_malformed`) is reported, never a crash;
+  - `package` builds in `annotation_package.partial` and renames only when complete, so an interrupted run never leaves a usable-looking package.

@@ -1,6 +1,6 @@
 # CV source contract (`cv.source.v1`)
 
-**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (NAIP adapter implemented and tested offline; **no real NAIP pixel read performed**) · **Governing ADR:** ADR-025 (Accepted 2026-12-05) (VHR CV evidence layer) · **Feature flag:** `cv.detection` (off by default)
+**Status:** Frozen (rev. 2026-12-05, pre-implementation; see Revision log) · **Implementation:** Stage C (deterministic, model-free core; synthetic only); Stage D (NAIP adapter implemented and tested offline); Stage E (first real NAIP reads 2026-12-13: 17 dataset windows, stored outside git; `docs/cv/STAGE-E.md`) · **Governing ADR:** ADR-025 (Accepted 2026-12-05) (VHR CV evidence layer) · **Feature flag:** `cv.detection` (off by default)
 
 This contract defines which imagery may reach the detector, how it is selected and read, and what is recorded about it. An implementation must not choose any value this document fixes. Changing any value is a version bump (`cv.source.v2`).
 
@@ -129,4 +129,4 @@ A failed outcome produces no detection evidence. It produces a `cv_source_image`
   - A malformed catalogue response gives `cv_read_failed`; a non-`naip` item gives `cv_source_not_allowed`.
   - Transport failures get at most 3 attempts with the C1 back-off (1 s, 2 s).
 - **§5 storage.** Storing real windows as content-addressed artifacts needs an additive artifact kind and is **not built in Stage D**. Until it exists, persisting a non-synthetic run is refused (`cv_source_not_allowed`), so no real-source evidence can exist without its window artifact.
-- **S-L1 (authoritative current status).** S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1. Record `docs/cv/naip-licence-admission.v1.json`; contract CV-LICENCE-ADMISSION-CONTRACT. The USDA statements are quoted there by URL, retrieval date and hash. No real NAIP pixel has been read; all adapter tests use tiny synthetic GeoTIFFs written at test time.
+- **S-L1 (authoritative current status).** S-L1 owner decision recorded 2026-12-12 as cv.licence_admission.v1. Record `docs/cv/naip-licence-admission.v1.json`; contract CV-LICENCE-ADMISSION-CONTRACT. The USDA statements are quoted there by URL, retrieval date and hash. All adapter tests use tiny synthetic GeoTIFFs written at test time. The first real NAIP reads (17 Stage E dataset windows, 2026-12-13) went through this adapter unchanged in its rules; see `docs/cv/STAGE-E.md`.
